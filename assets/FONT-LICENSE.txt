@@ -1,0 +1,2 @@
+assets/font.ttf: Comic Relief Bold (c) Jeff Davis, SIL Open Font License 1.1 - https://openfontlicense.org
+Можно заменить на любой свой .ttf/.otf: просто назовите его font.ttf.
