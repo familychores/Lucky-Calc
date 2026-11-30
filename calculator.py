@@ -9,29 +9,11 @@ def resource_path(relative_path: str) -> str:
 
   base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
   return os.path.join(base_path, relative_path)
-Инженерный (профмат) калькулятор с картинками-текстурами на кнопках и звуками.
-
-Файлы рядом со скриптом (или в папке assets/):
-    basicButton.jpg   - текстура обычных кнопок
-    exactButton.jpg   - текстура кнопки "="
-    basicButtonFx.mp3 - звук обычных кнопок
-    exactButtonFx.mp3 - звук кнопки "="
-
-Установка:
     pip install pillow pygame
-    pip install sympy          # необязательно: производные, интегралы, уравнения
+    pip install sympy         
     pip install pyinstaller
-Запуск:
+
     python calculator.py
-
-Шрифт: assets/font.ttf (можно заменить на любой свой .ttf).
-
-Музыка: music.py крутит assets/Konata_no_Theme___Futsu_Version_.mp3 по кругу
-(кнопка-нота в шапке включает и выключает).
-
-Коната (ИИ-комментатор): положите ключ Anthropic API в файл api_key.txt рядом со
-скриптом (или в переменную ANTHROPIC_API_KEY). Без ключа она работает офлайн.
-"""
 
 import ast
 import cmath
@@ -48,11 +30,11 @@ import threading
 import urllib.error
 import urllib.request
 from fractions import Fraction
-from decimal import Decimal  # noqa: F401  (доступно в выражениях как Decimal)
+from decimal import Decimal  # noqa: F401 
 
 try:
     import tkinter as tk
-except ImportError:  # на сервере без GUI можно тестировать только движок
+except ImportError:  
     tk = None
 
 try:
@@ -62,7 +44,7 @@ except ImportError:
 
 try:
     from PIL import ImageTk
-except ImportError:  # нет tkinter-поддержки в Pillow (нужна только для окна)
+except ImportError: 
     ImageTk = None
 
 try:
@@ -71,13 +53,10 @@ except ImportError:
     sp = None
 
 try:
-    from music import BackgroundMusic  # фоновая музыка (music.py рядом)
+    from music import BackgroundMusic 
 except Exception:
     BackgroundMusic = None
 
-# ----------------------------------------------------------------------------
-# Пути к ресурсам
-# ----------------------------------------------------------------------------
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -89,20 +68,16 @@ def find_asset(name):
     return None
 
 
-# Какую часть картинки «вырезать» (доли ширины/высоты: left, top, right, bottom).
-# Берётся лицо персонажа, чтобы на кнопке была видна мордочка, а не фон.
+
 CROP_BOXES = {
-    "basicButton.jpg": (0.10, 0.10, 0.90, 1.00),   # 499x400 -> центр лица
-    "exactButton.jpg": (0.18, 0.11, 0.83, 0.76),   # 553x554 -> лицо с рукой
+    "basicButton.jpg": (0.10, 0.10, 0.90, 1.00),   # 499x400 
+    "exactButton.jpg": (0.18, 0.11, 0.83, 0.76),   # 553x554 
 }
 
-# ----------------------------------------------------------------------------
-# Математический движок
-# ----------------------------------------------------------------------------
 
 
 class State:
-    degrees = True  # True - градусы, False - радианы
+    degrees = True  
 
 
 def _is_sym(x):
@@ -162,9 +137,9 @@ def _exp(x):
 
 def _fact(n):
     if n != int(n) or n < 0:
-        raise ValueError("факториал определён для целых n >= 0")
+        raise ValueError
     if n > 20000:
-        raise ValueError("слишком большое число для факториала")
+        raise ValueError
     return math.factorial(int(n))
 
 
@@ -186,16 +161,16 @@ def build_namespace():
         sqrt=_sqrt, ln=_ln, log=_log, exp=_exp, fact=_fact,
         abs=abs, round=round, min=min, max=max, sum=sum, pow=pow, divmod=divmod,
         Fraction=Fraction, Decimal=Decimal,
-        # комплексные
+        
         csqrt=cmath.sqrt, cexp=cmath.exp, clog=cmath.log, phase=cmath.phase,
         polar=cmath.polar, rect=cmath.rect,
-        # статистика
+        
         mean=statistics.mean, median=statistics.median, mode=statistics.mode,
         stdev=statistics.stdev, pstdev=statistics.pstdev,
         variance=statistics.variance, pvariance=statistics.pvariance,
-        # случайные числа
+        
         rand=random.random, randint=random.randint,
-        # градусы <-> радианы всегда доступны явно
+        
         deg=math.degrees, rad=math.radians,
     )
     if sp is not None:
@@ -220,7 +195,7 @@ _UN = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
 
 def safe_eval(expr, namespace=None):
-    """Безопасное вычисление выражения (без eval/exec и без атрибутов)."""
+    
     ns = NAMESPACE if namespace is None else namespace
     tree = ast.parse(expr, mode="eval")
 
@@ -230,13 +205,13 @@ def safe_eval(expr, namespace=None):
         if isinstance(node, ast.Constant):
             if isinstance(node.value, (int, float, complex)):
                 return node.value
-            raise ValueError("недопустимая константа")
+            raise ValueError
         if isinstance(node, ast.BinOp) and type(node.op) in _BIN:
             a, b = ev(node.left), ev(node.right)
             if isinstance(node.op, ast.Pow):
                 try:
                     if abs(b) > 100000 and abs(a) > 1:
-                        raise ValueError("слишком большая степень")
+                        raise ValueError
                 except TypeError:
                     pass
             return _BIN[type(node.op)](a, b)
@@ -248,26 +223,24 @@ def safe_eval(expr, namespace=None):
             raise NameError(f"неизвестное имя: {node.id}")
         if isinstance(node, ast.Call):
             if not isinstance(node.func, ast.Name):
-                raise ValueError("разрешены только простые функции")
+                raise ValueError
             fn = ev(node.func)
             if not callable(fn):
-                raise TypeError(f"{node.func.id} - не функция")
+                raise TypeError(f"{node.func.id})
             args = [ev(a) for a in node.args]
             kwargs = {k.arg: ev(k.value) for k in node.keywords if k.arg}
             return fn(*args, **kwargs)
         if isinstance(node, (ast.List, ast.Tuple)):
             return [ev(e) for e in node.elts]
-        raise ValueError("недопустимое выражение")
+        raise ValueError
 
     return ev(tree)
 
 
 def normalize(expr):
-    """Превращает «красивую» запись в python-выражение."""
     for a, b in (("×", "*"), ("÷", "/"), ("−", "-"), ("–", "-"), ("^", "**"),
                  ("π", "pi"), ("√", "sqrt"), (",", ","), ("٫", ".")):
         expr = expr.replace(a, b)
-    # автозакрытие скобок
     missing = expr.count("(") - expr.count(")")
     if missing > 0:
         expr += ")" * missing
@@ -304,17 +277,9 @@ def calculate(expr):
     return format_result(safe_eval(normalize(expr)))
 
 
-# ----------------------------------------------------------------------------
-# Звук (несколько способов, чтобы точно заработал)
-# ----------------------------------------------------------------------------
 class Sounds:
-    """
-    Порядок попыток:
-      Windows: встроенный MCI (без установки чего-либо) -> pygame
-      macOS:   afplay -> pygame
-      Linux:   pygame -> ffplay/mpg123/mpv
-    Причина, если звука нет, показывается внизу окна.
-    """
+   
+   
 
     def __init__(self):
         self.backend = None
@@ -353,7 +318,7 @@ class Sounds:
                            ".  Попробуйте: pip install pygame")
             print(self.status)
 
-    # --- Windows MCI -------------------------------------------------------
+    
     def _init_mci(self):
         import ctypes
         send = ctypes.windll.winmm.mciSendStringW
@@ -367,7 +332,7 @@ class Sounds:
                 raise RuntimeError(f"MCI ошибка {rc} при открытии {os.path.basename(path)}")
         self._send = send
 
-    # --- pygame ------------------------------------------------------------
+    
     def _init_pygame(self):
         import pygame
         pygame.mixer.pre_init(44100, -16, 2, 512)
@@ -379,7 +344,7 @@ class Sounds:
             snd.set_volume(1.0)
             self._sounds[kind] = snd
 
-    # --- macOS / Linux: внешний плеер ---------------------------------------
+    
     def _init_afplay(self):
         import shutil
         exe = shutil.which("afplay")
@@ -399,7 +364,7 @@ class Sounds:
                 return
         raise RuntimeError("не найден ни один mp3-плеер")
 
-    # --- воспроизведение ---------------------------------------------------
+  
     def play(self, kind):
         try:
             if self.backend == "mci":
@@ -414,9 +379,6 @@ class Sounds:
             print("Ошибка воспроизведения:", exc)
 
 
-# ----------------------------------------------------------------------------
-# Коната: комментарии с фактами (ИИ через API или встроенные заготовки)
-# ----------------------------------------------------------------------------
 AI_MODEL = "claude-haiku-5-5"
 AI_URL = "https://api.anthropic.com/v1/messages"
 
@@ -433,7 +395,6 @@ KONATA_SYSTEM = (
 
 
 def load_api_key():
-    """Ключ берётся из переменной ANTHROPIC_API_KEY или из файла api_key.txt."""
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if key:
         return key
@@ -559,7 +520,7 @@ def konata_error(exc):
 
 
 def konata_offline(expr, result, deg=True):
-    """Подбирает факт по выражению и результату (без интернета)."""
+    
     e = expr.replace(" ", "")
     v = _parse(result)
     c = []
@@ -652,13 +613,11 @@ def konata_offline(expr, result, deg=True):
     return text
 
 
-# ----------------------------------------------------------------------------
-# Тема «Lucky Star»: цвета и шрифт
-# ----------------------------------------------------------------------------
-BG = "#bfdcff"          # небо
-CREAM = "#fff4df"       # кожа / дисплей
-PINK = "#e8607a"        # форма
-DARK = "#1f3a8a"        # волосы (тёмно-синий)
+
+BG = "#bfdcff"          
+CREAM = "#fff4df"       
+PINK = "#e8607a"        
+DARK = "#1f3a8a"        
 SOFT = "#5a78c8"
 
 
@@ -667,7 +626,7 @@ def hex_rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-# категория: (цвет тонировки, сила, цвет рамки, цвет «толщины» снизу, обводка текста)
+
 CATEGORIES = {
     "num": ((255, 255, 255), 0.10, (40, 80, 170), (90, 130, 200), (25, 45, 120)),
     "fn":  ((50, 110, 255), 0.40, (30, 60, 170), (70, 100, 190), (20, 40, 120)),
@@ -707,7 +666,7 @@ CUSTOM_FAMILY = None
 
 
 def register_font():
-    """Делает шрифт из assets доступным и для окна tkinter (Windows)."""
+    
     global CUSTOM_FAMILY
     if not CUSTOM_FONT or Image is None:
         return
@@ -759,14 +718,11 @@ def get_font(size):
         return ImageFont.load_default()
 
 
-# ----------------------------------------------------------------------------
-# Рисование: картинки-текстуры, кнопки, шапка
-# ----------------------------------------------------------------------------
-SS = 3  # суперсэмплинг для гладких скруглений
+
 
 
 def load_cropped(filename):
-    """Открывает картинку и вырезает нужную область (лицо)."""
+   
     path = find_asset(filename)
     if path is None:
         return None
@@ -777,7 +733,7 @@ def load_cropped(filename):
 
 
 def cover(img, size):
-    """Масштабирует картинку так, чтобы она полностью закрыла размер."""
+    
     tw, th = size
     iw, ih = img.size
     k = max(tw / iw, th / ih)
@@ -795,7 +751,7 @@ def rounded_mask(size, radius):
 
 
 def rounded_layer(canvas_size, box, radius, fill=None, outline=None, width=0):
-    """Прозрачный слой со скруглённым прямоугольником (гладкий)."""
+   
     big = Image.new("RGBA", (canvas_size[0] * SS, canvas_size[1] * SS), (0, 0, 0, 0))
     x0, y0, x1, y1 = [v * SS for v in box]
     ImageDraw.Draw(big).rounded_rectangle(
@@ -823,7 +779,7 @@ def render_button(base, label, size, state="normal", cat="num"):
     bw, bh = body_box[2] - body_box[0], body_box[3] - body_box[1]
 
     canvas = Image.new("RGBA", size, hex_rgb(BG) + (255,))
-    # «толщина» кнопки снизу
+    
     canvas = Image.alpha_composite(canvas, rounded_layer(
         size, (2, 2 + depth, W - 2, H - 1 if top == 0 else H - 1 - 2),
         r, fill=shadow + (255,)))
@@ -839,7 +795,7 @@ def render_button(base, label, size, state="normal", cat="num"):
         body = ImageEnhance.Brightness(body).enhance(0.78)
     canvas.paste(body.convert("RGBA"), (body_box[0], body_box[1]), rounded_mask((bw, bh), r))
 
-    # блик сверху
+    
     canvas = Image.alpha_composite(canvas, rounded_layer(
         size, (body_box[0] + 5, body_box[1] + 3, body_box[2] - 5, body_box[1] + 9),
         3, fill=(255, 255, 255, 70)))
@@ -847,7 +803,7 @@ def render_button(base, label, size, state="normal", cat="num"):
     canvas = Image.alpha_composite(canvas, rounded_layer(
         size, body_box, r, outline=edge + (255,), width=2))
 
-    # подпись
+    
     img = canvas.convert("RGB")
     draw = ImageDraw.Draw(img)
     fs = 48 if (len(label) == 1 and not label.isalnum()) else 34
@@ -869,7 +825,7 @@ def render_button(base, label, size, state="normal", cat="num"):
 
 
 def render_title(text, size=(330, 76)):
-    """Логотип в стиле аниме: розовые буквы, белая и синяя обводка, звёздочки."""
+    
     layer = Image.new("RGBA", (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     fs = 54 * SS
@@ -898,7 +854,7 @@ def render_title(text, size=(330, 76)):
 
 
 def render_avatar(base, d=70, bg=BG):
-    """Круглая аватарка с белым кольцом и тёмной окантовкой."""
+    
     n = d + 8
     out = Image.new("RGBA", (n, n), hex_rgb(bg) + (255,))
     out = Image.alpha_composite(out, rounded_layer(
@@ -912,7 +868,7 @@ def render_avatar(base, d=70, bg=BG):
 
 
 def render_music_icon(on, d=46):
-    """Круглая кнопка с нотой; в выключенном состоянии - серая и зачёркнутая."""
+    
     s = SS
     big = d * s
     img = Image.new("RGBA", (big, big), hex_rgb(BG) + (255,))
@@ -931,9 +887,7 @@ def render_music_icon(on, d=46):
     return img.resize((d, d), Image.LANCZOS).convert("RGB")
 
 
-# ----------------------------------------------------------------------------
-# Раскладка кнопок: (подпись, действие, аргумент[, колонок])
-# ----------------------------------------------------------------------------
+
 LAYOUT = [
     [("Deg", "mode", None), ("sin", "ins", "sin("), ("cos", "ins", "cos("),
      ("tan", "ins", "tan("), ("ln", "ins", "ln("), ("log", "ins", "log(")],
@@ -955,7 +909,7 @@ BTN_W, BTN_H = 92, 70
 
 
 class ImgButton:
-    """Кнопка-картинка: обычная / при наведении / нажатая."""
+   
 
     def __init__(self, app, row, col, span, label, action, arg):
         self.app, self.action, self.arg = app, action, arg
@@ -1030,7 +984,7 @@ class CalculatorApp:
         self.root.after(150, self.poll)
         self.greet()
 
-    # ---- шапка --------------------------------------------------------------
+    
     def build_header(self):
         avatar = ImageTk.PhotoImage(render_avatar(self.base_exact, 62))
         title = ImageTk.PhotoImage(render_title("Lucky Calc"))
@@ -1053,7 +1007,7 @@ class CalculatorApp:
             self.music_btn.pack(side="left", padx=(8, 0))
             self.music_btn.bind("<Button-1>", lambda e: self.toggle_music())
 
-    # ---- дисплей ----------------------------------------------------------
+    
     def build_display(self):
         card = tk.Frame(self.root, bg=CREAM, highlightbackground=PINK,
                         highlightcolor=PINK, highlightthickness=4)
@@ -1071,7 +1025,7 @@ class CalculatorApp:
         self.entry.bind("<Escape>", lambda e: self.press("clear", None, "basic", None))
         self.entry.bind("<Key>", self.on_key)
 
-    # ---- кнопки -----------------------------------------------------------
+    
     def build_buttons(self):
         for r, row in enumerate(LAYOUT):
             c = 0
@@ -1083,13 +1037,13 @@ class CalculatorApp:
                     self.mode_button = btn
                 c += span
 
-    # ---- музыка -----------------------------------------------------------
+   
     def toggle_music(self):
         on = self.music.toggle()
         self.music_btn.configure(image=self.music_imgs[on])
 
     def music_tick(self):
-        """Следит за лупом музыки (в главном потоке, как нужно Windows MCI)."""
+        
         if self.music:
             self.music.poll()
         self.root.after(200, self.music_tick)
@@ -1099,7 +1053,7 @@ class CalculatorApp:
             self.music.stop()
         self.root.destroy()
 
-    # ---- Коната ----------------------------------------------------------
+   
     def build_konata(self):
         white = "#ffffff"
         self.k_img = {
@@ -1147,7 +1101,7 @@ class CalculatorApp:
             self.k_avatar.configure(image=self.k_img["idle"])
 
     def poll(self):
-        """Забирает ответы ИИ из фонового потока (tkinter трогаем только отсюда)."""
+        
         try:
             while True:
                 token, text = self.q.get_nowait()
@@ -1189,7 +1143,7 @@ class CalculatorApp:
         if event.keysym not in ("Return", "KP_Enter") and event.char:
             self.sounds.play("basic")
 
-    # ---- логика -----------------------------------------------------------
+    
     def press(self, action, arg, kind, button):
         self.sounds.play(kind)
         e = self.entry
@@ -1242,8 +1196,8 @@ class CalculatorApp:
 
 def main():
     if tk is None or Image is None or ImageTk is None:
-        sys.exit("Нужны tkinter и Pillow:  pip install pillow  "
-                 "(tkinter входит в стандартный Python; на Linux: sudo apt install python3-tk)")
+        sys.exit(
+                 
     root = tk.Tk()
     CalculatorApp(root)
     root.mainloop()
