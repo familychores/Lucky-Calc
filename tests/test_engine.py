@@ -1,4 +1,6 @@
 import math
+import subprocess
+import sys
 import unittest
 
 from lucky_calc.engine import State, calculate, format_result, normalize, safe_eval
@@ -65,6 +67,17 @@ class EngineTests(unittest.TestCase):
     self.assertEqual(calculate("solve(x^2 - 4, x)"), "[-2, 2]")
     with self.assertRaises(TimeoutError):
       calculate("integrate(sin(x^3), x)", timeout=0.05)
+
+  def test_lazy_sympy_import(self):
+    code = (
+        "import sys; from lucky_calc.engine import calculate; "
+        "assert calculate('2+2') == '4'; "
+        "assert 'sympy' not in sys.modules; "
+        "assert calculate('x + x') == '2*x'; "
+        "assert 'sympy' in sys.modules"
+    )
+    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    self.assertEqual(res.returncode, 0, res.stderr)
 
 
 if __name__ == "__main__":

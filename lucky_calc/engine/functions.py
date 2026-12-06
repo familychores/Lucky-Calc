@@ -7,10 +7,24 @@ import math
 import random
 import statistics
 
-try:
-  import sympy as sp
-except ImportError:
-  sp = None
+_sp = None
+_sp_loaded = False
+
+SYMBOLIC_NAMES = frozenset({
+    "x",
+    "y",
+    "z",
+    "t",
+    "diff",
+    "integrate",
+    "solve",
+    "limit",
+    "simplify",
+    "expand",
+    "factor",
+    "series",
+    "oo",
+})
 
 
 _MAX_POW_BITS = 100_000
@@ -55,8 +69,47 @@ class State:
   degrees = True
 
 
+def _load_sympy():
+  global _sp, _sp_loaded
+  if not _sp_loaded:
+    _sp_loaded = True
+    try:
+      import sympy as sp
+
+      _sp = sp
+    except ImportError:
+      _sp = None
+  return _sp
+
+
 def _is_sym(x):
-  return sp is not None and isinstance(x, sp.Basic)
+  return _sp is not None and isinstance(x, _sp.Basic)
+
+
+def ensure_symbolic(ns=None):
+  sp = _load_sympy()
+  if sp is None:
+    return False
+  x, y, z, t = sp.symbols("x y z t")
+  sym_ns = {
+      "x": x,
+      "y": y,
+      "z": z,
+      "t": t,
+      "diff": sp.diff,
+      "integrate": sp.integrate,
+      "solve": sp.solve,
+      "limit": sp.limit,
+      "simplify": sp.simplify,
+      "expand": sp.expand,
+      "factor": sp.factor,
+      "series": sp.series,
+      "oo": sp.oo,
+  }
+  NAMESPACE.update(sym_ns)
+  if ns is not None and ns is not NAMESPACE:
+    ns.update(sym_ns)
+  return True
 
 
 def safe_pow(a, b, mod=None):
@@ -92,20 +145,20 @@ def _from_rad(x):
   return math.degrees(x) if State.degrees else x
 
 
-def _trig(real_fn, sym_fn):
+def _trig(real_fn, sym_name):
   def f(x):
     if _is_sym(x):
-      return sym_fn(x)
+      return getattr(_sp, sym_name)(x)
     res = real_fn(_to_rad(x))
     return 0.0 if abs(res) < 1e-14 else res
 
   return f
 
 
-def _inv_trig(real_fn, sym_fn):
+def _inv_trig(real_fn, sym_name):
   def f(x):
     if _is_sym(x):
-      return sym_fn(x)
+      return getattr(_sp, sym_name)(x)
     return _from_rad(real_fn(x))
 
   return f
@@ -113,7 +166,7 @@ def _inv_trig(real_fn, sym_fn):
 
 def _sqrt(x):
   if _is_sym(x):
-    return sp.sqrt(x)
+    return _sp.sqrt(x)
   if isinstance(x, complex) or x < 0:
     r = cmath.sqrt(x)
     return r.real if r.imag == 0 else r
@@ -122,7 +175,7 @@ def _sqrt(x):
 
 def _ln(x):
   if _is_sym(x):
-    return sp.log(x)
+    return _sp.log(x)
   if isinstance(x, complex) or x < 0:
     return cmath.log(x)
   return math.log(x)
@@ -130,12 +183,12 @@ def _ln(x):
 
 def _log(x, base=10):
   if _is_sym(x):
-    return sp.log(x, base)
+    return _sp.log(x, base)
   return _ln(x) / _ln(base)
 
 
 def _exp(x):
-  return sp.exp(x) if _is_sym(x) else math.exp(x)
+  return _sp.exp(x) if _is_sym(x) else math.exp(x)
 
 
 def _fact(n):
@@ -160,12 +213,12 @@ def build_namespace():
       phi=(1 + math.sqrt(5)) / 2,
       i=1j,
       j=1j,
-      sin=_trig(math.sin, getattr(sp, "sin", None) if sp else None),
-      cos=_trig(math.cos, getattr(sp, "cos", None) if sp else None),
-      tan=_trig(math.tan, getattr(sp, "tan", None) if sp else None),
-      asin=_inv_trig(math.asin, getattr(sp, "asin", None) if sp else None),
-      acos=_inv_trig(math.acos, getattr(sp, "acos", None) if sp else None),
-      atan=_inv_trig(math.atan, getattr(sp, "atan", None) if sp else None),
+      sin=_trig(math.sin, "sin"),
+      cos=_trig(math.cos, "cos"),
+      tan=_trig(math.tan, "tan"),
+      asin=_inv_trig(math.asin, "asin"),
+      acos=_inv_trig(math.acos, "acos"),
+      atan=_inv_trig(math.atan, "atan"),
       sqrt=_sqrt,
       ln=_ln,
       log=_log,
@@ -198,23 +251,6 @@ def build_namespace():
       deg=math.degrees,
       rad=math.radians,
   )
-  if sp is not None:
-    x, y, z, t = sp.symbols("x y z t")
-    ns.update(
-        x=x,
-        y=y,
-        z=z,
-        t=t,
-        diff=sp.diff,
-        integrate=sp.integrate,
-        solve=sp.solve,
-        limit=sp.limit,
-        simplify=sp.simplify,
-        expand=sp.expand,
-        factor=sp.factor,
-        series=sp.series,
-        oo=sp.oo,
-    )
   return ns
 
 

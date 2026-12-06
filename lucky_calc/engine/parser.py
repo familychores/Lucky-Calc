@@ -4,7 +4,7 @@ import ast
 import operator
 import re
 
-from .functions import NAMESPACE, safe_pow
+from .functions import NAMESPACE, SYMBOLIC_NAMES, ensure_symbolic, safe_pow
 
 _MAX_EXPR_LEN = 1000
 _MAX_AST_NODES = 300
@@ -58,6 +58,8 @@ def safe_eval(expr, namespace=None):
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UN:
       return _UN[type(node.op)](ev(node.operand, depth + 1))
     if isinstance(node, ast.Name):
+      if node.id not in ns and node.id in SYMBOLIC_NAMES:
+        ensure_symbolic(ns)
       if node.id in ns:
         return ns[node.id]
       raise NameError(f"неизвестное имя: {node.id}")

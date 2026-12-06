@@ -41,12 +41,13 @@ class CalculatorApp:
 
     register_font()
     self.family = pick_tk_family(root)
-    self.audio = AudioManager(music_volume=0.35, enable_music=enable_music)
-    self.sounds = self.audio.sounds
-    self.music = self.audio.music
-    if self.audio.has_music:
-      self.audio.start_music()
-      root.after(200, self.music_tick)
+    self._enable_music = enable_music
+    self.audio = None
+    self.sounds = None
+    self.music = None
+    self._audio_job = None
+    self._head_frame = None
+    self.music_btn = None
     root.protocol("WM_DELETE_WINDOW", self.on_close)
     self.last_answer = "0"
     self.refs = []
@@ -69,6 +70,7 @@ class CalculatorApp:
     self.build_konata()
     self.build_buttons()
     self.root.after(150, self.poll)
+    self._audio_job = self.root.after_idle(self._init_audio)
     self.greet()
 
   def build_header(self):
@@ -81,22 +83,35 @@ class CalculatorApp:
       pass
     head = tk.Frame(self.root, bg=BG)
     head.grid(row=0, column=0, columnspan=6, pady=(10, 2))
+    self._head_frame = head
     tk.Label(head, image=avatar, bg=BG, bd=0).pack(side="left", padx=(0, 10))
     tk.Label(head, image=title, bg=BG, bd=0).pack(side="left")
+
+  def _init_audio(self):
+    self._audio_job = None
+    self.audio = AudioManager(
+        music_volume=0.35, enable_music=self._enable_music
+    )
+    self.sounds = self.audio.sounds
+    self.music = self.audio.music
     if self.audio.has_music:
-      self.music_imgs = {
-          True: ImageTk.PhotoImage(render_music_icon(True)),
-          False: ImageTk.PhotoImage(render_music_icon(False)),
-      }
-      self.music_btn = tk.Label(
-          head,
-          image=self.music_imgs[self.audio.music_playing],
-          bg=BG,
-          bd=0,
-          cursor="hand2",
-      )
-      self.music_btn.pack(side="left", padx=(8, 0))
-      self.music_btn.bind("<Button-1>", lambda e: self.toggle_music())
+      self.audio.start_music()
+      if self._head_frame is not None:
+        self.music_imgs = {
+            True: ImageTk.PhotoImage(render_music_icon(True)),
+            False: ImageTk.PhotoImage(render_music_icon(False)),
+        }
+        self.music_btn = tk.Label(
+            self._head_frame,
+            image=self.music_imgs[self.audio.music_playing],
+            bg=BG,
+            bd=0,
+            cursor="hand2",
+        )
+        self.music_btn.pack(side="left", padx=(8, 0))
+        self.music_btn.bind("<Button-1>", lambda e: self.toggle_music())
+      if self.audio.music.backend == "mci":
+        self.root.after(200, self.music_tick)
 
   def build_display(self):
     card = tk.Frame(
@@ -153,15 +168,27 @@ class CalculatorApp:
         c += span
 
   def toggle_music(self):
+    if not self.audio:
+      return
     on = self.audio.toggle_music()
-    self.music_btn.configure(image=self.music_imgs[on])
+    if self.music_btn:
+      self.music_btn.configure(image=self.music_imgs[on])
 
   def music_tick(self):
-    self.audio.poll_music()
-    self.root.after(200, self.music_tick)
+    if self.audio:
+      self.audio.poll_music()
+      if self.audio.music and self.audio.music.backend == "mci":
+        self.root.after(200, self.music_tick)
 
   def on_close(self):
-    self.audio.close()
+    if self._audio_job is not None:
+      try:
+        self.root.after_cancel(self._audio_job)
+      except Exception:
+        pass
+      self._audio_job = None
+    if self.audio:
+      self.audio.close()
     self.root.destroy()
 
   def build_konata(self):
@@ -278,11 +305,12 @@ class CalculatorApp:
     )
 
   def on_key(self, event):
-    if event.keysym not in ("Return", "KP_Enter") and event.char:
+    if event.keysym not in ("Return", "KP_Enter") and event.char and self.audio:
       self.audio.play_sfx("basic")
 
   def press(self, action, arg, kind, button):
-    self.audio.play_sfx(kind)
+    if self.audio:
+      self.audio.play_sfx(kind)
     e = self.entry
     if action == "ins":
       if e.get().startswith("Ошибка"):
