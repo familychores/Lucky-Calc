@@ -1,0 +1,239 @@
+"""Рендеринг кнопок, заголовка, аватара и иконок на Pillow."""
+
+import math
+
+try:
+  from PIL import Image, ImageDraw, ImageEnhance
+except ImportError:
+  Image = None
+  ImageDraw = None
+  ImageEnhance = None
+
+from lucky_calc.paths import find_asset
+
+from .theme import (
+    BG,
+    CATEGORIES,
+    CROP_BOXES,
+    DARK,
+    PINK,
+    SS,
+    get_font,
+    hex_rgb,
+)
+
+
+def load_cropped(filename):
+  path = find_asset(filename)
+  if path is None:
+    return None
+  img = Image.open(path).convert("RGB")
+  w, h = img.size
+  l, t, r, b = CROP_BOXES.get(filename, (0, 0, 1, 1))
+  return img.crop((int(l * w), int(t * h), int(r * w), int(b * h)))
+
+
+def cover(img, size):
+  tw, th = size
+  iw, ih = img.size
+  k = max(tw / iw, th / ih)
+  nw, nh = int(iw * k) + 1, int(ih * k) + 1
+  img = img.resize((nw, nh), Image.LANCZOS)
+  left, top = (nw - tw) // 2, (nh - th) // 2
+  return img.crop((left, top, left + tw, top + th))
+
+
+def rounded_mask(size, radius):
+  big = Image.new("L", (size[0] * SS, size[1] * SS), 0)
+  ImageDraw.Draw(big).rounded_rectangle(
+      [0, 0, size[0] * SS - 1, size[1] * SS - 1], radius * SS, fill=255
+  )
+  return big.resize(size, Image.LANCZOS)
+
+
+def rounded_layer(canvas_size, box, radius, fill=None, outline=None, width=0):
+  big = Image.new("RGBA", (canvas_size[0] * SS, canvas_size[1] * SS), (0, 0, 0, 0))
+  x0, y0, x1, y1 = [v * SS for v in box]
+  ImageDraw.Draw(big).rounded_rectangle(
+      [x0, y0, x1 - 1, y1 - 1],
+      radius * SS,
+      fill=fill,
+      outline=outline,
+      width=width * SS,
+  )
+  return big.resize(canvas_size, Image.LANCZOS)
+
+
+def draw_star(d, cx, cy, r, fill, outline=None):
+  pts = []
+  for i in range(10):
+    ang = -math.pi / 2 + i * math.pi / 5
+    rad = r if i % 2 == 0 else r * 0.45
+    pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+  d.polygon(pts, fill=fill, outline=outline)
+
+
+def render_button(base, label, size, state="normal", cat="num"):
+  tint, alpha, edge, shadow, stroke = CATEGORIES[cat]
+  W, H = size
+  depth = 5
+  r = 14
+  top = {"normal": 0, "hover": 0, "pressed": depth - 2}[state]
+  body_box = (2, 2 + top, W - 2, H - depth + top)
+  bw, bh = body_box[2] - body_box[0], body_box[3] - body_box[1]
+
+  canvas = Image.new("RGBA", size, hex_rgb(BG) + (255,))
+  canvas = Image.alpha_composite(
+      canvas,
+      rounded_layer(
+          size,
+          (2, 2 + depth, W - 2, H - 1 if top == 0 else H - 1 - 2),
+          r,
+          fill=shadow + (255,),
+      ),
+  )
+
+  body = cover(base, (bw, bh))
+  if alpha > 0:
+    body = Image.blend(body, Image.new("RGB", body.size, tint), alpha)
+  if cat == "num":
+    body = Image.blend(
+        body, Image.new("RGB", body.size, (255, 255, 255)), 0.10
+    )
+  if state == "hover":
+    body = ImageEnhance.Brightness(body).enhance(1.12)
+  elif state == "pressed":
+    body = ImageEnhance.Brightness(body).enhance(0.78)
+  canvas.paste(
+      body.convert("RGBA"), (body_box[0], body_box[1]), rounded_mask((bw, bh), r)
+  )
+
+  canvas = Image.alpha_composite(
+      canvas,
+      rounded_layer(
+          size,
+          (body_box[0] + 5, body_box[1] + 3, body_box[2] - 5, body_box[1] + 9),
+          3,
+          fill=(255, 255, 255, 70),
+      ),
+  )
+  canvas = Image.alpha_composite(
+      canvas, rounded_layer(size, body_box, r, outline=edge + (255,), width=2)
+  )
+
+  img = canvas.convert("RGB")
+  draw = ImageDraw.Draw(img)
+  fs = 48 if (len(label) == 1 and not label.isalnum()) else 34
+  font = get_font(fs)
+  sw = 3
+  while fs > 12:
+    bbox = draw.textbbox((0, 0), label, font=font, stroke_width=sw)
+    if bbox[2] - bbox[0] <= bw - 14:
+      break
+    fs -= 2
+    font = get_font(fs)
+  bbox = draw.textbbox((0, 0), label, font=font, stroke_width=sw)
+  tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+  x = body_box[0] + (bw - tw) // 2 - bbox[0]
+  y = body_box[1] + (bh - th) // 2 - bbox[1]
+  draw.text(
+      (x, y), label, font=font, fill="white", stroke_width=sw, stroke_fill=stroke
+  )
+  return img
+
+
+def render_title(text, size=(330, 76)):
+  layer = Image.new("RGBA", (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
+  d = ImageDraw.Draw(layer)
+  fs = 54 * SS
+  font = get_font(fs)
+  while fs > 20 * SS:
+    bbox = d.textbbox((0, 0), text, font=font, stroke_width=8 * SS)
+    if bbox[2] - bbox[0] <= (size[0] - 50) * SS:
+      break
+    fs -= 2 * SS
+    font = get_font(fs)
+  bbox = d.textbbox((0, 0), text, font=font, stroke_width=8 * SS)
+  x = (size[0] * SS - (bbox[2] - bbox[0])) // 2 - bbox[0]
+  y = (size[1] * SS - (bbox[3] - bbox[1])) // 2 - bbox[1]
+  d.text(
+      (x, y),
+      text,
+      font=font,
+      fill=hex_rgb(DARK),
+      stroke_width=8 * SS,
+      stroke_fill=hex_rgb(DARK),
+  )
+  d.text(
+      (x, y),
+      text,
+      font=font,
+      fill="white",
+      stroke_width=5 * SS,
+      stroke_fill="white",
+  )
+  d.text((x, y), text, font=font, fill=hex_rgb(PINK))
+  for cx, cy, rr, col in (
+      (14, 18, 9, (255, 214, 64)),
+      (size[0] - 14, 20, 7, (255, 214, 64)),
+      (size[0] - 20, size[1] - 14, 10, (255, 150, 180)),
+      (22, size[1] - 12, 6, (255, 150, 180)),
+  ):
+    draw_star(d, cx * SS, cy * SS, rr * SS, col, outline=hex_rgb(DARK))
+  layer = layer.resize(size, Image.LANCZOS)
+  out = Image.new("RGB", size, hex_rgb(BG))
+  out.paste(layer, mask=layer.split()[3])
+  return out
+
+
+def render_avatar(base, d=70, bg=BG):
+  n = d + 8
+  out = Image.new("RGBA", (n, n), hex_rgb(bg) + (255,))
+  out = Image.alpha_composite(
+      out,
+      rounded_layer((n, n), (0, 0, n, n), n // 2, fill=hex_rgb(DARK) + (255,)),
+  )
+  out = Image.alpha_composite(
+      out,
+      rounded_layer(
+          (n, n), (2, 2, n - 2, n - 2), (n - 4) // 2, fill=(255, 255, 255, 255)
+      ),
+  )
+  inner = d - 4
+  face = cover(base, (inner, inner)).convert("RGBA")
+  out.paste(face, (6, 6), rounded_mask((inner, inner), inner // 2))
+  return out.convert("RGB")
+
+
+def render_music_icon(on, d=46):
+  s = SS
+  big = d * s
+  img = Image.new("RGBA", (big, big), hex_rgb(BG) + (255,))
+  dr = ImageDraw.Draw(img)
+  fill = hex_rgb(PINK) if on else (150, 160, 185)
+  dr.ellipse(
+      [2 * s, 2 * s, big - 2 * s, big - 2 * s],
+      fill=fill,
+      outline=hex_rgb(DARK),
+      width=3 * s,
+  )
+  cx, cy = big / 2, big / 2
+  dr.ellipse(
+      [cx - 11 * s, cy + 2 * s, cx + 1 * s, cy + 11 * s], fill="white"
+  )
+  dr.rectangle([cx - 2 * s, cy - 12 * s, cx + 1 * s, cy + 7 * s], fill="white")
+  dr.polygon(
+      [
+          (cx + 1 * s, cy - 12 * s),
+          (cx + 10 * s, cy - 6 * s),
+          (cx + 1 * s, cy - 3 * s),
+      ],
+      fill="white",
+  )
+  if not on:
+    dr.line(
+        [(9 * s, big - 9 * s), (big - 9 * s, 9 * s)],
+        fill=hex_rgb(DARK),
+        width=5 * s,
+    )
+  return img.resize((d, d), Image.LANCZOS).convert("RGB")

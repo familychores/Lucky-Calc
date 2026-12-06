@@ -1,0 +1,29 @@
+"""Точка входа CLI для Lucky Calc."""
+
+import argparse
+
+from lucky_calc import __version__
+from lucky_calc.ui import run
+
+
+def main(argv=None):
+  parser = argparse.ArgumentParser(
+      prog="lucky-calc",
+      description="Lucky Calc — научный калькулятор с Конатой",
+  )
+  parser.add_argument(
+      "--no-music",
+      action="store_true",
+      help="запустить без фоновой музыки",
+  )
+  parser.add_argument(
+      "--version",
+      action="version",
+      version=f"Lucky Calc {__version__}",
+  )
+  args = parser.parse_args(argv)
+  run(enable_music=not args.no_music)
+
+
+if __name__ == "__main__":
+  main()

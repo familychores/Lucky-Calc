@@ -1,0 +1,335 @@
+"""Главное окно и логика приложения Lucky Calc."""
+
+import queue
+import random
+import sys
+import threading
+
+try:
+  import tkinter as tk
+except ImportError:
+  tk = None
+
+try:
+  from PIL import Image, ImageTk
+except ImportError:
+  Image = None
+  ImageTk = None
+
+from lucky_calc.audio import AudioManager
+from lucky_calc.engine import State, calculate
+from lucky_calc.konata import (
+    GENERIC_FACTS,
+    call_claude,
+    konata_error,
+    konata_offline,
+    load_api_key,
+)
+
+from .renderer import load_cropped, render_avatar, render_music_icon, render_title
+from .theme import BG, CREAM, DARK, LAYOUT, PINK, SOFT, pick_tk_family, register_font
+from .widgets import ImgButton
+
+
+class CalculatorApp:
+
+  def __init__(self, root, enable_music=True):
+    self.root = root
+    root.title("Lucky Calc ☆ профмат калькулятор")
+    root.configure(bg=BG)
+    root.resizable(False, False)
+
+    register_font()
+    self.family = pick_tk_family(root)
+    self.audio = AudioManager(music_volume=0.35, enable_music=enable_music)
+    self.sounds = self.audio.sounds
+    self.music = self.audio.music
+    if self.audio.has_music:
+      self.audio.start_music()
+      root.after(200, self.music_tick)
+    root.protocol("WM_DELETE_WINDOW", self.on_close)
+    self.last_answer = "0"
+    self.refs = []
+    self.mode_button = None
+
+    self.base_basic = load_cropped("basicButton.jpg")
+    self.base_exact = load_cropped("exactButton.jpg")
+    if self.base_basic is None:
+      self.base_basic = Image.new("RGB", (200, 200), (60, 90, 200))
+    if self.base_exact is None:
+      self.base_exact = self.base_basic
+
+    self.api_key = load_api_key()
+    self.token = 0
+    self.q = queue.Queue()
+    self._type_job = None
+
+    self.build_header()
+    self.build_display()
+    self.build_konata()
+    self.build_buttons()
+    self.root.after(150, self.poll)
+    self.greet()
+
+  def build_header(self):
+    avatar = ImageTk.PhotoImage(render_avatar(self.base_exact, 62))
+    title = ImageTk.PhotoImage(render_title("Lucky Calc"))
+    self.refs += [avatar, title]
+    try:
+      self.root.iconphoto(True, avatar)
+    except Exception:
+      pass
+    head = tk.Frame(self.root, bg=BG)
+    head.grid(row=0, column=0, columnspan=6, pady=(10, 2))
+    tk.Label(head, image=avatar, bg=BG, bd=0).pack(side="left", padx=(0, 10))
+    tk.Label(head, image=title, bg=BG, bd=0).pack(side="left")
+    if self.audio.has_music:
+      self.music_imgs = {
+          True: ImageTk.PhotoImage(render_music_icon(True)),
+          False: ImageTk.PhotoImage(render_music_icon(False)),
+      }
+      self.music_btn = tk.Label(
+          head,
+          image=self.music_imgs[self.audio.music_playing],
+          bg=BG,
+          bd=0,
+          cursor="hand2",
+      )
+      self.music_btn.pack(side="left", padx=(8, 0))
+      self.music_btn.bind("<Button-1>", lambda e: self.toggle_music())
+
+  def build_display(self):
+    card = tk.Frame(
+        self.root,
+        bg=CREAM,
+        highlightbackground=PINK,
+        highlightcolor=PINK,
+        highlightthickness=4,
+    )
+    card.grid(row=1, column=0, columnspan=6, sticky="ew", padx=10, pady=(4, 8))
+    self.history = tk.StringVar(value=" ")
+    tk.Label(
+        card,
+        textvariable=self.history,
+        anchor="e",
+        bg=CREAM,
+        fg=SOFT,
+        font=(self.family, 12, "bold"),
+    ).pack(fill="x", padx=10, pady=(6, 0))
+    self.entry = tk.Entry(
+        card,
+        font=(self.family, 26, "bold"),
+        justify="right",
+        bg=CREAM,
+        fg=DARK,
+        relief="flat",
+        bd=0,
+        insertbackground=PINK,
+        highlightthickness=0,
+    )
+    self.entry.pack(fill="x", padx=10, pady=(0, 8), ipady=4)
+    self.entry.focus_set()
+    self.entry.bind(
+        "<Return>", lambda e: (self.press("eq", None, "exact", None), "break")[1]
+    )
+    self.entry.bind(
+        "<KP_Enter>",
+        lambda e: (self.press("eq", None, "exact", None), "break")[1],
+    )
+    self.entry.bind(
+        "<Escape>", lambda e: self.press("clear", None, "basic", None)
+    )
+    self.entry.bind("<Key>", self.on_key)
+
+  def build_buttons(self):
+    for r, row in enumerate(LAYOUT):
+      c = 0
+      for spec in row:
+        label, action, arg = spec[:3]
+        span = spec[3] if len(spec) > 3 else 1
+        btn = ImgButton(self, r + 3, c, span, label, action, arg)
+        if action == "mode":
+          self.mode_button = btn
+        c += span
+
+  def toggle_music(self):
+    on = self.audio.toggle_music()
+    self.music_btn.configure(image=self.music_imgs[on])
+
+  def music_tick(self):
+    self.audio.poll_music()
+    self.root.after(200, self.music_tick)
+
+  def on_close(self):
+    self.audio.stop_music()
+    self.root.destroy()
+
+  def build_konata(self):
+    white = "#ffffff"
+    self.k_img = {
+        "idle": ImageTk.PhotoImage(render_avatar(self.base_exact, 64, white)),
+        "talk": ImageTk.PhotoImage(render_avatar(self.base_basic, 64, white)),
+    }
+    card = tk.Frame(
+        self.root,
+        bg=white,
+        highlightbackground=DARK,
+        highlightcolor=DARK,
+        highlightthickness=3,
+    )
+    card.grid(row=2, column=0, columnspan=6, sticky="ew", padx=10, pady=(0, 8))
+    self.k_avatar = tk.Label(
+        card, image=self.k_img["idle"], bg=white, bd=0, cursor="hand2"
+    )
+    self.k_avatar.pack(side="left", padx=(8, 6), pady=6, anchor="n")
+    self.k_avatar.bind("<Button-1>", lambda e: self.random_fact())
+    right = tk.Frame(card, bg=white)
+    right.pack(side="left", fill="both", expand=True, padx=(0, 8), pady=4)
+    tk.Label(
+        right,
+        text="Коната",
+        fg=PINK,
+        bg=white,
+        anchor="w",
+        font=(self.family, 11, "bold"),
+    ).pack(fill="x")
+    self.k_text = tk.Label(
+        right,
+        text="",
+        bg=white,
+        fg=DARK,
+        justify="left",
+        anchor="nw",
+        wraplength=430,
+        height=4,
+        font=(self.family, 11),
+    )
+    self.k_text.pack(fill="x")
+
+  def greet(self):
+    hello = (
+        "Привет, я Коната! Считай что-нибудь - расскажу факт. Нажми на мою"
+        " аватарку, если хочешь случайный."
+    )
+    if not self.api_key:
+      hello += " (Ключа ИИ нет, так что я болтаю по своим заготовкам.)"
+    self.say(hello)
+
+  def say(self, text):
+    if self._type_job is not None:
+      self.root.after_cancel(self._type_job)
+      self._type_job = None
+    self._type_text = text
+    self._type_i = 0
+    self.k_avatar.configure(image=self.k_img["talk"])
+    self._type_step()
+
+  def _type_step(self):
+    self._type_i += 2
+    self.k_text.configure(text=self._type_text[: self._type_i])
+    if self._type_i < len(self._type_text):
+      self._type_job = self.root.after(18, self._type_step)
+    else:
+      self._type_job = None
+      self.k_avatar.configure(image=self.k_img["idle"])
+
+  def poll(self):
+    try:
+      while True:
+        token, text = self.q.get_nowait()
+        if token == self.token:
+          self.say(text)
+    except queue.Empty:
+      pass
+    self.root.after(150, self.poll)
+
+  def ask_ai(self, prompt, fallback):
+    self.token += 1
+    token = self.token
+    if not self.api_key:
+      self.say(fallback)
+      return
+    self.say("Хм, дай-ка подумать…")
+
+    def worker():
+      try:
+        text = call_claude(self.api_key, prompt)
+      except Exception as exc:
+        print("ИИ Конаты недоступен, использую заготовки:", exc)
+        note = str(exc).replace("\n", " ")[:55]
+        text = f"{fallback} [ИИ: {note}]"
+      self.q.put((token, text or fallback))
+
+    threading.Thread(target=worker, daemon=True).start()
+
+  def comment(self, expr, result):
+    angles = "градусы" if State.degrees else "радианы"
+    prompt = f"Выражение: {expr}\nРезультат: {result}\nУглы: {angles}"
+    self.ask_ai(prompt, konata_offline(expr, result, State.degrees))
+
+  def random_fact(self):
+    self.ask_ai(
+        "Расскажи случайный интересный факт о числах или математике.",
+        random.choice(GENERIC_FACTS),
+    )
+
+  def on_key(self, event):
+    if event.keysym not in ("Return", "KP_Enter") and event.char:
+      self.audio.play_sfx("basic")
+
+  def press(self, action, arg, kind, button):
+    self.audio.play_sfx(kind)
+    e = self.entry
+    if action == "ins":
+      if e.get().startswith("Ошибка"):
+        e.delete(0, "end")
+      e.insert("insert", arg)
+    elif action == "clear":
+      e.delete(0, "end")
+      self.history.set(" ")
+    elif action == "back":
+      pos = e.index("insert")
+      if pos > 0:
+        e.delete(pos - 1)
+    elif action == "ans":
+      e.insert("insert", self.last_answer)
+    elif action == "mode":
+      State.degrees = not State.degrees
+      if self.mode_button:
+        self.mode_button.set_label("Deg" if State.degrees else "Rad")
+    elif action == "eq":
+      self.equals()
+    e.focus_set()
+
+  def equals(self):
+    expr = self.entry.get().strip()
+    if not expr:
+      return
+    self.history.set(expr + " =")
+    try:
+      result = calculate(expr)
+    except ZeroDivisionError as exc:
+      self.show("Ошибка: деление на ноль")
+      self.token += 1
+      self.say(konata_error(exc))
+      return
+    except Exception as exc:
+      self.show(f"Ошибка: {exc}")
+      self.token += 1
+      self.say(konata_error(exc))
+      return
+    self.last_answer = result
+    self.show(result)
+    self.comment(expr, result)
+
+  def show(self, text):
+    self.entry.delete(0, "end")
+    self.entry.insert(0, text)
+
+
+def run(enable_music: bool = True):
+  if tk is None or Image is None or ImageTk is None:
+    sys.exit("Нужны tkinter и pillow: pip install pillow")
+  root = tk.Tk()
+  CalculatorApp(root, enable_music=enable_music)
+  root.mainloop()
