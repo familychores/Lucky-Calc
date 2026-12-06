@@ -33,7 +33,7 @@ import time
 from lucky_calc.paths import asset_search_dirs, resource_path  # noqa: F401
 
 ALIAS = "luckycalc_bgm"
-DEFAULT_TRACK = "Konata_no_Theme___Futsu_Version_.mp3"
+DEFAULT_TRACK = "Konata no Theme, (Futsu Version).mp3"
 
 
 def find_track():
@@ -57,10 +57,12 @@ class BackgroundMusic:
         self.error = None
         self.playing = False
         self._stop = threading.Event()
+        self._lock = threading.Lock()
         self._thread = None
         self._proc = None
         self._send = None
         self._cmd = None
+        self._player_name = None
 
         if not self.path or not os.path.exists(self.path):
             self.error = "музыкальный файл не найден"
@@ -103,8 +105,9 @@ class BackgroundMusic:
 
     def _init_pygame(self):
         import pygame
-        pygame.mixer.pre_init(44100, -16, 2, 512)
-        pygame.mixer.init()
+        if not pygame.mixer.get_init():
+            pygame.mixer.pre_init(44100, -16, 2, 512)
+            pygame.mixer.init()
         if not pygame.mixer.get_init():
             raise RuntimeError("аудиоустройство не найдено")
         pygame.mixer.music.load(self.path)
@@ -114,6 +117,7 @@ class BackgroundMusic:
         exe = shutil.which("afplay")
         if not exe:
             raise RuntimeError("afplay не найден")
+        self._player_name = "afplay"
         self._cmd = [exe]
 
     def _init_player(self):
@@ -123,9 +127,23 @@ class BackgroundMusic:
                           ("cvlc", ["--play-and-exit", "-q"])):
             path = shutil.which(exe)
             if path:
+                self._player_name = exe
                 self._cmd = [path] + args
                 return
         raise RuntimeError("не найден ни один mp3-плеер")
+
+    def _build_player_cmd(self):
+        if self._player_name == "ffplay":
+            return self._cmd + ["-volume", str(int(self.volume * 100)), "-i", self.path]
+        if self._player_name == "mpv":
+            return self._cmd + [f"--volume={int(self.volume * 100)}", "--", self.path]
+        if self._player_name == "mpg123":
+            return self._cmd + ["-f", str(int(self.volume * 32768)), "--", self.path]
+        if self._player_name == "cvlc":
+            return self._cmd + [f"--gain={self.volume:.2f}", "--", self.path]
+        if self._player_name == "afplay":
+            return self._cmd + ["-v", f"{self.volume:.2f}", "--", self.path]
+        return self._cmd + ["--", self.path]
 
     # --- управление -------------------------------------------------------
     def start(self):
@@ -162,8 +180,17 @@ class BackgroundMusic:
                 self._send(f"seek {ALIAS} to start", None, 0, None)
             elif self.backend == "pygame":
                 self._pg.mixer.music.stop()
-            elif self._proc is not None:
-                self._proc.terminate()
+            else:
+                with self._lock:
+                    proc = self._proc
+                    self._proc = None
+                if proc is not None and proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=1.0)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
         except Exception:
             pass
 
@@ -207,10 +234,17 @@ class BackgroundMusic:
         while not self._stop.is_set():
             t0 = time.time()
             try:
-                self._proc = subprocess.Popen(
-                    self._cmd + [self.path],
+                proc = subprocess.Popen(
+                    self._build_player_cmd(),
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                self._proc.wait()
+                with self._lock:
+                    if self._stop.is_set():
+                        proc.terminate()
+                    self._proc = proc
+                proc.wait()
+                with self._lock:
+                    if self._proc is proc:
+                        self._proc = None
             except Exception as exc:
                 self.error = str(exc)
                 break

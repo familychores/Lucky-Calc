@@ -1,6 +1,8 @@
 """Звуковые эффекты нажатия кнопок."""
 
+import atexit
 import os
+import subprocess
 import sys
 
 from lucky_calc.paths import find_asset
@@ -11,8 +13,10 @@ class Sounds:
   def __init__(self):
     self.backend = None
     self._cmd = None
+    self._player_name = None
     self._send = None
     self._sounds = {}
+    self._procs = []
     self.paths = {
         "basic": find_asset("basicButtonFx.mp3"),
         "exact": find_asset("exactButtonFx.mp3"),
@@ -51,6 +55,7 @@ class Sounds:
           + ".  Попробуйте: pip install pygame"
       )
       print(self.status)
+    atexit.register(self.close)
 
   def _init_mci(self):
     import ctypes
@@ -75,8 +80,9 @@ class Sounds:
   def _init_pygame(self):
     import pygame
 
-    pygame.mixer.pre_init(44100, -16, 2, 512)
-    pygame.mixer.init()
+    if not pygame.mixer.get_init():
+      pygame.mixer.pre_init(44100, -16, 2, 512)
+      pygame.mixer.init()
     if not pygame.mixer.get_init():
       raise RuntimeError("аудиоустройство не найдено")
     for kind, path in self.paths.items():
@@ -90,6 +96,7 @@ class Sounds:
     exe = shutil.which("afplay")
     if not exe:
       raise RuntimeError("afplay не найден")
+    self._player_name = "afplay"
     self._cmd = [exe]
 
   def _init_player(self):
@@ -103,9 +110,15 @@ class Sounds:
     ):
       path = shutil.which(exe)
       if path:
+        self._player_name = exe
         self._cmd = [path] + args
         return
     raise RuntimeError("не найден ни один mp3-плеер")
+
+  def _build_cmd(self, path):
+    if self._player_name == "ffplay":
+      return self._cmd + ["-i", path]
+    return self._cmd + ["--", path]
 
   def play(self, kind):
     try:
@@ -114,12 +127,31 @@ class Sounds:
       elif self.backend == "pygame":
         self._sounds[kind].play()
       elif self.backend in ("afplay", "player"):
-        import subprocess
-
-        subprocess.Popen(
-            self._cmd + [self.paths[kind]],
+        self._procs = [p for p in self._procs if p.poll() is None]
+        if len(self._procs) >= 4:
+          old = self._procs.pop(0)
+          try:
+            old.terminate()
+          except Exception:
+            pass
+        proc = subprocess.Popen(
+            self._build_cmd(self.paths[kind]),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        self._procs.append(proc)
     except Exception as exc:
       print("Ошибка воспроизведения:", exc)
+
+  def close(self):
+    for proc in self._procs:
+      if proc.poll() is None:
+        try:
+          proc.terminate()
+          proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+          proc.kill()
+          proc.wait()
+        except Exception:
+          pass
+    self._procs.clear()

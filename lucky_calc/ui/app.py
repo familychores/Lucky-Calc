@@ -161,7 +161,7 @@ class CalculatorApp:
     self.root.after(200, self.music_tick)
 
   def on_close(self):
-    self.audio.stop_music()
+    self.audio.close()
     self.root.destroy()
 
   def build_konata(self):

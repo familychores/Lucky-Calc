@@ -1,5 +1,7 @@
 """Единый менеджер звуковых эффектов и фоновой музыки."""
 
+import sys
+
 from .music import BackgroundMusic
 from .sfx import Sounds
 
@@ -43,3 +45,14 @@ class AudioManager:
   def poll_music(self) -> None:
     if self.music:
       self.music.poll()
+
+  def close(self) -> None:
+    self.stop_music()
+    self.sounds.close()
+    pg = sys.modules.get("pygame")
+    if pg is not None:
+      try:
+        if pg.mixer.get_init():
+          pg.mixer.quit()
+      except Exception:
+        pass
