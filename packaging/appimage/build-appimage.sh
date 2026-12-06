@@ -20,6 +20,10 @@ mkdir -p "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$ROOT_DIR/dist"
   --workpath "$ROOT_DIR/build/pyinstaller" \
   --distpath "$ROOT_DIR/dist" \
   --add-data "$ROOT_DIR/assets:assets" \
+  --hidden-import PIL._tkinter_finder \
+  --hidden-import sympy \
+  --hidden-import pygame \
+  --collect-submodules lucky_calc \
   --name lucky-calc \
   "$ROOT_DIR/calculator.py"
 
@@ -28,7 +32,11 @@ cp -a "$ROOT_DIR/dist/lucky-calc/." "$APPDIR/usr/lib/lucky-calc/"
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash
 HERE="$(dirname "$(readlink -f "$0")")"
-export LUCKY_CALC_ASSETS_DIR="${HERE}/usr/lib/lucky-calc/_internal/assets"
+if [[ -d "${HERE}/usr/lib/lucky-calc/_internal/assets" ]]; then
+  export LUCKY_CALC_ASSETS_DIR="${HERE}/usr/lib/lucky-calc/_internal/assets"
+elif [[ -d "${HERE}/usr/lib/lucky-calc/assets" ]]; then
+  export LUCKY_CALC_ASSETS_DIR="${HERE}/usr/lib/lucky-calc/assets"
+fi
 exec "${HERE}/usr/lib/lucky-calc/lucky-calc" "$@"
 EOF
 chmod 755 "$APPDIR/AppRun"

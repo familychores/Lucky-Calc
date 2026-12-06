@@ -7,10 +7,16 @@ URL:            https://github.com/dezaetterg/Lucky-Calc
 BuildArch:      noarch
 
 Requires:       python3 >= 3.10
+Requires:       fontconfig
+%if 0%{?suse_version}
+Requires:       python3-tk
+Requires:       python3-Pillow
+Requires:       python3-Pillow-tk
+%else
 Requires:       python3-tkinter
 Requires:       python3-pillow
 Requires:       python3-pillow-tk
-Requires:       fontconfig
+%endif
 Recommends:     python3-pygame
 Recommends:     python3-sympy
 

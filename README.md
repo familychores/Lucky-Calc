@@ -34,7 +34,10 @@ python -m lucky_calc --no-music --scale 0.9
   ```bash
   ./packaging/deb/build-deb.sh
   ```
-- Fedora / openSUSE (`.spec`): [packaging/rpm/lucky-calc.spec](packaging/rpm/lucky-calc.spec)
+- Fedora / openSUSE (`.rpm`):
+  ```bash
+  rpmbuild -bb --define "_sourcedir $(pwd)" packaging/rpm/lucky-calc.spec
+  ```
 - AppImage:
   ```bash
   ./packaging/appimage/build-appimage.sh

@@ -24,7 +24,9 @@ exec "$PYTHON_BIN" -m lucky_calc "\$@"
 EOF
 chmod +x "$BIN_DIR/lucky-calc"
 
-install -m 644 "$ROOT_DIR/packaging/linux/lucky-calc.desktop" "$APP_DIR/lucky-calc.desktop"
+sed "s|^Exec=.*|Exec=$BIN_DIR/lucky-calc|" \
+  "$ROOT_DIR/packaging/linux/lucky-calc.desktop" > "$APP_DIR/lucky-calc.desktop"
+chmod 644 "$APP_DIR/lucky-calc.desktop"
 install -m 644 "$ROOT_DIR/packaging/linux/io.github.dezaetterg.LuckyCalc.metainfo.xml" "$META_DIR/io.github.dezaetterg.LuckyCalc.metainfo.xml"
 
 for size in 48 128 256; do

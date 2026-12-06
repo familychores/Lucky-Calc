@@ -14,5 +14,8 @@
   </description>
   <launchable type="desktop-id">lucky-calc.desktop</launchable>
   <url type="homepage">https://github.com/dezaetterg/Lucky-Calc</url>
+  <developer id="io.github.dezaetterg">
+    <name>dezaetterg</name>
+  </developer>
   <content_rating type="oars-1.1" />
 </component>

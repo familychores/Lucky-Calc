@@ -61,6 +61,7 @@ jobs:
           wget -q -O /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool
           APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/tmp/appimagetool PYTHON_BIN_EXPLICIT=1 PYTHON_BIN=python ./packaging/appimage/build-appimage.sh
+          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Lucky-Calc-x86_64.AppImage --version
           ./packaging/deb/build-deb.sh
 
       - uses: actions/upload-artifact@v4
@@ -90,6 +91,10 @@ jobs:
         run: |
           pyinstaller --noconfirm --onefile --windowed \
             --add-data "assets:assets" \
+            --hidden-import PIL._tkinter_finder \
+            --hidden-import sympy \
+            --hidden-import pygame \
+            --collect-submodules lucky_calc \
             --name "calculator-macos" \
             calculator.py
 

@@ -9,6 +9,6 @@ Comment[ru]=Научный калькулятор с Конатой
 Exec=lucky-calc
 Icon=lucky-calc
 Terminal=false
-Categories=Utility;Calculator;Education;Math;
+Categories=Utility;Calculator;
 StartupWMClass=lucky-calc
 Keywords=calculator;math;trigonometry;калькулятор;математика;
