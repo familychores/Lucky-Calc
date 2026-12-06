@@ -201,6 +201,7 @@ class CalculatorApp:
     self.entry.bind(
         "<Escape>", lambda e: self.press("clear", None, "basic", None)
     )
+    self.entry.bind("<Control-KeyPress>", self._on_ctrl_key)
     self.entry.bind("<Key>", self.on_key)
 
   def build_buttons(self):
@@ -382,7 +383,26 @@ class CalculatorApp:
         random.choice(GENERIC_FACTS),
     )
 
+  def _on_ctrl_key(self, event):
+    ks = event.keysym
+    if ks in ("a", "A", "Cyrillic_ef", "Cyrillic_EF"):
+      self.entry.selection_range(0, "end")
+      self.entry.icursor("end")
+      return "break"
+    if ks in ("Cyrillic_es", "Cyrillic_ES"):
+      self.entry.event_generate("<<Copy>>")
+      return "break"
+    if ks in ("Cyrillic_em", "Cyrillic_EM"):
+      self.entry.event_generate("<<Paste>>")
+      return "break"
+    if ks in ("Cyrillic_che", "Cyrillic_CHE"):
+      self.entry.event_generate("<<Cut>>")
+      return "break"
+    return None
+
   def on_key(self, event):
+    if event.state & 0x4 or event.state & 0x8:
+      return
     if event.keysym not in ("Return", "KP_Enter") and event.char and self.audio:
       self.audio.play_sfx("basic")
 
