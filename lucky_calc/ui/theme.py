@@ -1,5 +1,6 @@
 """Тема оформления, раскладка кнопок и работа со шрифтами."""
 
+from functools import lru_cache
 import glob
 import os
 import sys
@@ -216,6 +217,7 @@ _FALLBACK_FONTS = [
 ]
 
 
+@lru_cache(maxsize=64)
 def get_font(size):
   for c in ([CUSTOM_FONT] if CUSTOM_FONT else []) + _FALLBACK_FONTS:
     try:

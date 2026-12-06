@@ -1,6 +1,8 @@
 """Рендеринг кнопок, заголовка, аватара и иконок на Pillow."""
 
+import hashlib
 import math
+import os
 
 try:
   from PIL import Image, ImageDraw, ImageEnhance
@@ -9,7 +11,7 @@ except ImportError:
   ImageDraw = None
   ImageEnhance = None
 
-from lucky_calc.paths import find_asset
+from lucky_calc.paths import cache_dir, find_asset
 
 from .theme import (
     BG,
@@ -73,8 +75,29 @@ def draw_star(d, cx, cy, r, fill, outline=None):
   d.polygon(pts, fill=fill, outline=outline)
 
 
-def render_button(base, label, size, state="normal", cat="num"):
-  tint, alpha, edge, shadow, stroke = CATEGORIES[cat]
+_BASE_CACHE = {}
+_ASSET_SIG = None
+
+
+def _asset_signature():
+  global _ASSET_SIG
+  if _ASSET_SIG is not None:
+    return _ASSET_SIG
+  h = hashlib.sha256(str(SS).encode("ascii"))
+  for name in ("basicButton.jpg", "exactButton.jpg"):
+    path = find_asset(name)
+    if path:
+      try:
+        st = os.stat(path)
+        h.update(f"{name}:{st.st_mtime_ns}:{st.st_size};".encode("utf-8"))
+      except OSError:
+        h.update(name.encode("utf-8"))
+  _ASSET_SIG = h.hexdigest()[:12]
+  return _ASSET_SIG
+
+
+def _render_button_base(base, size, state="normal", cat="num"):
+  tint, alpha, edge, shadow, _stroke = CATEGORIES[cat]
   W, H = size
   depth = 5
   r = 14
@@ -120,8 +143,52 @@ def render_button(base, label, size, state="normal", cat="num"):
   canvas = Image.alpha_composite(
       canvas, rounded_layer(size, body_box, r, outline=edge + (255,), width=2)
   )
+  return canvas.convert("RGB")
 
-  img = canvas.convert("RGB")
+
+def _get_button_base(base, size, state, cat, base_tag=None):
+  key = (id(base), size, state, cat)
+  cached = _BASE_CACHE.get(key)
+  if cached is not None:
+    return cached
+
+  cache_file = None
+  if base_tag:
+    sig = _asset_signature()
+    cache_file = os.path.join(
+        cache_dir(),
+        "ui",
+        f"btn_{sig}_{base_tag}_{cat}_{size[0]}x{size[1]}_{state}.png",
+    )
+    if os.path.exists(cache_file):
+      try:
+        with Image.open(cache_file) as im:
+          img = im.convert("RGB")
+        _BASE_CACHE[key] = img
+        return img
+      except Exception:
+        pass
+
+  img = _render_button_base(base, size, state, cat)
+  _BASE_CACHE[key] = img
+  if cache_file:
+    try:
+      os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+      img.save(cache_file, "PNG")
+    except OSError:
+      pass
+  return img
+
+
+def render_button(base, label, size, state="normal", cat="num", base_tag=None):
+  _tint, _alpha, _edge, _shadow, stroke = CATEGORIES[cat]
+  W, H = size
+  depth = 5
+  top = {"normal": 0, "hover": 0, "pressed": depth - 2}[state]
+  body_box = (2, 2 + top, W - 2, H - depth + top)
+  bw, bh = body_box[2] - body_box[0], body_box[3] - body_box[1]
+
+  img = _get_button_base(base, size, state, cat, base_tag=base_tag).copy()
   draw = ImageDraw.Draw(img)
   fs = 48 if (len(label) == 1 and not label.isalnum()) else 34
   font = get_font(fs)
