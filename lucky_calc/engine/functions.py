@@ -13,12 +13,75 @@ except ImportError:
   sp = None
 
 
+_MAX_POW_BITS = 100_000
+
+_MATH_FUNCS = (
+    "sinh",
+    "cosh",
+    "tanh",
+    "asinh",
+    "acosh",
+    "atanh",
+    "atan2",
+    "hypot",
+    "ceil",
+    "floor",
+    "trunc",
+    "fabs",
+    "fmod",
+    "gcd",
+    "lcm",
+    "comb",
+    "perm",
+    "isqrt",
+    "cbrt",
+    "log2",
+    "log10",
+    "log1p",
+    "expm1",
+    "gamma",
+    "lgamma",
+    "erf",
+    "erfc",
+    "copysign",
+    "ldexp",
+    "remainder",
+    "degrees",
+    "radians",
+)
+
+
 class State:
   degrees = True
 
 
 def _is_sym(x):
   return sp is not None and isinstance(x, sp.Basic)
+
+
+def safe_pow(a, b, mod=None):
+  if mod is not None:
+    if (
+        isinstance(a, bool)
+        or isinstance(b, bool)
+        or isinstance(mod, bool)
+        or not (isinstance(a, int) and isinstance(b, int) and isinstance(mod, int))
+    ):
+      raise ValueError("pow с модулем принимает только целые числа")
+    return pow(a, b, mod)
+  if _is_sym(a) or _is_sym(b):
+    return a ** b
+  if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+    if abs(b) > 100000 and abs(a) > 1:
+      raise ValueError("слишком большая степень")
+    if abs(a) > 1 and b > 0:
+      base_bits = a.bit_length() if isinstance(a, int) else math.log2(abs(a))
+      if b * base_bits > _MAX_POW_BITS:
+        raise ValueError("слишком большая степень")
+  try:
+    return a ** b
+  except OverflowError:
+    raise ValueError("слишком большое число")
 
 
 def _to_rad(x):
@@ -75,17 +138,17 @@ def _exp(x):
 
 
 def _fact(n):
-  if n != int(n) or n < 0:
-    raise ValueError
-  if n > 20000:
-    raise ValueError
+  if isinstance(n, (bool, complex)) or n != int(n) or n < 0:
+    raise ValueError("факториал определён только для целых чисел >= 0")
+  if n > 5000:
+    raise ValueError("слишком большой аргумент факториала")
   return math.factorial(int(n))
 
 
 def build_namespace():
   ns = {}
-  for name in dir(math):
-    if not name.startswith("_"):
+  for name in _MATH_FUNCS:
+    if hasattr(math, name):
       ns[name] = getattr(math, name)
   ns.update(
       pi=math.pi,
@@ -110,7 +173,7 @@ def build_namespace():
       min=min,
       max=max,
       sum=sum,
-      pow=pow,
+      pow=safe_pow,
       divmod=divmod,
       Fraction=Fraction,
       Decimal=Decimal,

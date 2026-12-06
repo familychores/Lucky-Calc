@@ -3,7 +3,7 @@
 import ast
 import operator
 
-from .functions import NAMESPACE
+from .functions import NAMESPACE, safe_pow
 
 _BIN = {
     ast.Add: operator.add,
@@ -12,7 +12,7 @@ _BIN = {
     ast.Div: operator.truediv,
     ast.FloorDiv: operator.floordiv,
     ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
+    ast.Pow: safe_pow,
 }
 _UN = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
@@ -30,12 +30,6 @@ def safe_eval(expr, namespace=None):
       raise ValueError
     if isinstance(node, ast.BinOp) and type(node.op) in _BIN:
       a, b = ev(node.left), ev(node.right)
-      if isinstance(node.op, ast.Pow):
-        try:
-          if abs(b) > 100000 and abs(a) > 1:
-            raise ValueError
-        except TypeError:
-          pass
       return _BIN[type(node.op)](a, b)
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UN:
       return _UN[type(node.op)](ev(node.operand))
