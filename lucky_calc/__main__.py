@@ -1,12 +1,14 @@
 """Точка входа CLI для Lucky Calc."""
 
 import argparse
+import multiprocessing
 
 from lucky_calc import __version__
 from lucky_calc.ui import run
 
 
 def main(argv=None):
+  multiprocessing.freeze_support()
   parser = argparse.ArgumentParser(
       prog="lucky-calc",
       description="Lucky Calc — научный калькулятор с Конатой",

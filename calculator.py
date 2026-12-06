@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 """Совместимая точка входа для запуска из корня репозитория."""
 
+import multiprocessing
+
 from lucky_calc.__main__ import main
 from lucky_calc.engine import (
     NAMESPACE,
@@ -30,4 +32,5 @@ __all__ = [
 ]
 
 if __name__ == "__main__":
+  multiprocessing.freeze_support()
   main()
