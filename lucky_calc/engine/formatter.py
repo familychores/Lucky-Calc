@@ -1,8 +1,15 @@
 """Форматирование результатов вычислений."""
 
 import math
+import multiprocessing
+import re
 
+from .functions import State
 from .parser import normalize, safe_eval
+
+_SYMBOLIC_RE = re.compile(
+    r"\b(?:diff|integrate|solve|limit|simplify|expand|factor|series)\s*\("
+)
 
 
 def _format_large_int(v):
@@ -54,5 +61,51 @@ def format_result(v):
   return str(v)
 
 
-def calculate(expr):
-  return format_result(safe_eval(normalize(expr)))
+def _symbolic_worker(expr, degrees, conn):
+  try:
+    State.degrees = degrees
+    conn.send(("ok", format_result(safe_eval(expr))))
+  except Exception as exc:
+    conn.send(("err", type(exc).__name__, str(exc)))
+  finally:
+    conn.close()
+
+
+def _eval_with_timeout(norm_expr, timeout=5.0):
+  ctx = multiprocessing.get_context("spawn")
+  parent_conn, child_conn = ctx.Pipe(duplex=False)
+  proc = ctx.Process(
+      target=_symbolic_worker,
+      args=(norm_expr, State.degrees, child_conn),
+      daemon=True,
+  )
+  proc.start()
+  child_conn.close()
+  try:
+    if not parent_conn.poll(timeout):
+      proc.terminate()
+      proc.join(0.5)
+      if proc.is_alive():
+        proc.kill()
+        proc.join()
+      raise TimeoutError("вычисление заняло слишком много времени")
+    try:
+      status, *payload = parent_conn.recv()
+    except EOFError:
+      raise ValueError("ошибка вычисления")
+    proc.join(1.0)
+  finally:
+    parent_conn.close()
+  if status == "ok":
+    return payload[0]
+  err_name, msg = payload
+  if err_name == "ZeroDivisionError":
+    raise ZeroDivisionError(msg)
+  raise ValueError(msg)
+
+
+def calculate(expr, timeout=5.0):
+  norm = normalize(expr)
+  if _SYMBOLIC_RE.search(norm):
+    return _eval_with_timeout(norm, timeout=timeout)
+  return format_result(safe_eval(norm))
