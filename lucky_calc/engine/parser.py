@@ -2,12 +2,18 @@
 
 import ast
 import operator
+import re
 
 from .functions import NAMESPACE, safe_pow
 
 _MAX_EXPR_LEN = 1000
 _MAX_AST_NODES = 300
 _MAX_AST_DEPTH = 40
+
+_IMPLICIT_VARS = frozenset({"pi", "e", "tau", "phi", "i", "j", "x", "y", "z", "t"})
+_TOKEN_RE = re.compile(
+    r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|\*\*|//|\s+|."
+)
 
 _BIN = {
     ast.Add: operator.add,
@@ -72,6 +78,33 @@ def safe_eval(expr, namespace=None):
   return ev(tree)
 
 
+def _needs_mul(prev, curr):
+  prev_num = prev[0].isdigit() or prev[0] == "."
+  curr_num = curr[0].isdigit() or curr[0] == "."
+  curr_id = curr[0].isalpha() or curr[0] == "_"
+  if prev_num and (curr_id or curr == "("):
+    return True
+  if prev == ")" and (curr_num or curr_id or curr == "("):
+    return True
+  if prev in _IMPLICIT_VARS and (curr == "(" or curr_num):
+    return True
+  return False
+
+
+def _insert_implicit_mul(expr):
+  out = []
+  prev = None
+  for tok in _TOKEN_RE.findall(expr):
+    if tok.isspace():
+      out.append(tok)
+      continue
+    if prev is not None and _needs_mul(prev, tok):
+      out.append("*")
+    out.append(tok)
+    prev = tok
+  return "".join(out)
+
+
 def normalize(expr):
   for a, b in (
       ("×", "*"),
@@ -81,11 +114,10 @@ def normalize(expr):
       ("^", "**"),
       ("π", "pi"),
       ("√", "sqrt"),
-      (",", ","),
       ("٫", "."),
   ):
     expr = expr.replace(a, b)
   missing = expr.count("(") - expr.count(")")
   if missing > 0:
     expr += ")" * missing
-  return expr.strip()
+  return _insert_implicit_mul(expr.strip())

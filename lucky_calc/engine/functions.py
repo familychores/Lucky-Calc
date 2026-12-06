@@ -157,6 +157,8 @@ def build_namespace():
       inf=math.inf,
       nan=math.nan,
       phi=(1 + math.sqrt(5)) / 2,
+      i=1j,
+      j=1j,
       sin=_trig(math.sin, getattr(sp, "sin", None) if sp else None),
       cos=_trig(math.cos, getattr(sp, "cos", None) if sp else None),
       tan=_trig(math.tan, getattr(sp, "tan", None) if sp else None),
