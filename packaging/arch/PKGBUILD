@@ -1,0 +1,43 @@
+pkgname=lucky-calc
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Scientific calculator with Konata"
+arch=('any')
+url="https://github.com/dezaetterg/Lucky-Calc"
+license=('MIT')
+depends=('python' 'tk' 'python-pillow' 'fontconfig')
+optdepends=(
+  'python-pygame: sound effects and music'
+  'python-sympy: symbolic math'
+  'mpv: fallback audio player'
+  'ffmpeg: fallback audio player'
+)
+source=()
+
+package() {
+  local root="${startdir}/../.."
+  local appdir="${pkgdir}/usr/share/lucky-calc"
+
+  install -dm755 "${appdir}" "${pkgdir}/usr/bin"
+  cp -a "${root}/lucky_calc" "${appdir}/"
+  cp -a "${root}/assets" "${appdir}/"
+  find "${appdir}" -type d -name '__pycache__' -exec rm -rf {} +
+
+  cat > "${pkgdir}/usr/bin/lucky-calc" <<'EOF'
+#!/usr/bin/env bash
+export PYTHONPATH="/usr/share/lucky-calc${PYTHONPATH:+:$PYTHONPATH}"
+export LUCKY_CALC_ASSETS_DIR="/usr/share/lucky-calc/assets"
+exec python3 -m lucky_calc "$@"
+EOF
+  chmod 755 "${pkgdir}/usr/bin/lucky-calc"
+
+  install -Dm644 "${root}/packaging/linux/lucky-calc.desktop" \
+    "${pkgdir}/usr/share/applications/lucky-calc.desktop"
+  install -Dm644 "${root}/packaging/linux/io.github.dezaetterg.LuckyCalc.metainfo.xml" \
+    "${pkgdir}/usr/share/metainfo/io.github.dezaetterg.LuckyCalc.metainfo.xml"
+
+  for size in 48 128 256; do
+    install -Dm644 "${root}/packaging/linux/icons/${size}x${size}/lucky-calc.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${size}x${size}/apps/lucky-calc.png"
+  done
+}
