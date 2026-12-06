@@ -96,7 +96,8 @@ def _trig(real_fn, sym_fn):
   def f(x):
     if _is_sym(x):
       return sym_fn(x)
-    return real_fn(_to_rad(x))
+    res = real_fn(_to_rad(x))
+    return 0.0 if abs(res) < 1e-14 else res
 
   return f
 
