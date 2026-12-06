@@ -8,23 +8,47 @@ import re
 def _is_prime(n):
   if n < 2:
     return False
-  if n < 4:
+  small = (2, 3, 5, 7, 11, 13)
+  if n in small:
     return True
-  if n % 2 == 0 or n % 3 == 0:
+  if any(n % p == 0 for p in small):
     return False
-  i = 5
-  while i * i <= n:
-    if n % i == 0 or n % (i + 2) == 0:
+  d = n - 1
+  s = 0
+  while d % 2 == 0:
+    d //= 2
+    s += 1
+  for a in small:
+    if a >= n:
+      break
+    x = pow(a, d, n)
+    if x == 1 or x == n - 1:
+      continue
+    for _ in range(s - 1):
+      x = (x * x) % n
+      if x == n - 1:
+        break
+    else:
       return False
-    i += 6
   return True
 
 
 def _int_root(n, k):
-  r = round(n ** (1.0 / k))
-  for c in (r - 1, r, r + 1):
-    if c >= 0 and c**k == n:
-      return c
+  if n < 0:
+    return None
+  if k == 2:
+    r = math.isqrt(n)
+    return r if r * r == n else None
+  lo, hi = 0, 1 << ((n.bit_length() + k - 1) // k + 1)
+  while lo <= hi:
+    mid = (lo + hi) // 2
+    p = mid ** k
+    if p == n:
+      return mid
+    if p < n:
+      lo = mid + 1
+    else:
+      hi = mid - 1
   return None
 
 
@@ -194,9 +218,10 @@ def konata_offline(expr, result, deg=True):
     )
 
   if v is not None:
-    for const, text in _CONSTS:
-      if abs(v - const) < 1e-8 or abs(abs(v) - const) < 1e-8:
-        c.append(text)
+    if isinstance(v, float) or abs(v) < 10:
+      for const, text in _CONSTS:
+        if abs(v - const) < 1e-8 or abs(abs(v) - const) < 1e-8:
+          c.append(text)
     if isinstance(v, int):
       n = abs(v)
       if v in _SPECIAL:
@@ -212,7 +237,7 @@ def konata_offline(expr, result, deg=True):
             f"{v} - совершенное число: оно равно сумме своих собственных"
             " делителей. Таких чисел очень мало."
         )
-      if _is_prime(v) and v < 10**12:
+      if 2 <= v < 10**12 and _is_prime(v):
         c.append(
             f"{v} - простое число: делится только на 1 и на себя. А простых"
             " чисел бесконечно много, это доказал Евклид."
@@ -240,14 +265,15 @@ def konata_offline(expr, result, deg=True):
               f"{v} - число Фибоначчи: каждое равно сумме двух предыдущих, а их"
               " отношения стремятся к золотому сечению ≈ 1,618."
           )
-      s = str(n)
-      if len(s) >= 3 and s == s[::-1]:
-        c.append(f"{v} читается одинаково в обе стороны - палиндром!")
-      if len(s) > 15:
-        c.append(
-            f"В этом числе {len(s)} цифр. Python считает такие точно, а вот мой"
-            " интерес к ним кончился на пятой."
-        )
+      if n.bit_length() <= 4096:
+        s = str(n)
+        if len(s) >= 3 and s == s[::-1]:
+          c.append(f"{v} читается одинаково в обе стороны - палиндром!")
+        if len(s) > 15:
+          c.append(
+              f"В этом числе {len(s)} цифр. Python считает такие точно, а вот мой"
+              " интерес к ним кончился на пятой."
+          )
     if v < 0:
       c.append(
           "Отрицательные числа долго считали абсурдными; правила действий с ними"

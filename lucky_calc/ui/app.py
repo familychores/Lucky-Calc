@@ -265,7 +265,11 @@ class CalculatorApp:
   def comment(self, expr, result):
     angles = "градусы" if State.degrees else "радианы"
     prompt = f"Выражение: {expr}\nРезультат: {result}\nУглы: {angles}"
-    self.ask_ai(prompt, konata_offline(expr, result, State.degrees))
+    try:
+      fallback = konata_offline(expr, result, State.degrees)
+    except Exception:
+      fallback = random.choice(GENERIC_FACTS)
+    self.ask_ai(prompt, fallback)
 
   def random_fact(self):
     self.ask_ai(
