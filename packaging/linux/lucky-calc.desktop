@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Lucky Calc
+GenericName=Scientific Calculator
+GenericName[ru]=Научный калькулятор
+Comment=Scientific calculator with Konata
+Comment[ru]=Научный калькулятор с Конатой
+Exec=lucky-calc
+Icon=lucky-calc
+Terminal=false
+Categories=Utility;Calculator;Education;Math;
+StartupWMClass=lucky-calc
+Keywords=calculator;math;trigonometry;калькулятор;математика;

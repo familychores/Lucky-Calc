@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dezaetterg.LuckyCalc</id>
+  <name>Lucky Calc</name>
+  <summary>Scientific calculator with Konata</summary>
+  <summary xml:lang="ru">Научный калькулятор с Конатой</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Lucky Calc — научный калькулятор с тригонометрией, логарифмами,
+      комплексными числами, символьными вычислениями и комментариями Конаты.
+    </p>
+  </description>
+  <launchable type="desktop-id">lucky-calc.desktop</launchable>
+  <url type="homepage">https://github.com/dezaetterg/Lucky-Calc</url>
+  <content_rating type="oars-1.1" />
+</component>
