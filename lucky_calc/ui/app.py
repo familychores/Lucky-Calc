@@ -376,6 +376,7 @@ class CalculatorApp:
 def run(enable_music: bool = True):
   if tk is None or Image is None or ImageTk is None:
     sys.exit("Нужны tkinter и pillow: pip install pillow")
-  root = tk.Tk()
+  register_font()
+  root = tk.Tk(className="lucky-calc")
   CalculatorApp(root, enable_music=enable_music)
   root.mainloop()

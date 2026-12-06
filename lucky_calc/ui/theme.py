@@ -162,11 +162,12 @@ def find_custom_font():
 
 CUSTOM_FONT = find_custom_font()
 CUSTOM_FAMILY = None
+_FONT_REGISTERED = False
 
 
 def register_font():
-  global CUSTOM_FAMILY
-  if not CUSTOM_FONT or Image is None:
+  global CUSTOM_FAMILY, _FONT_REGISTERED
+  if _FONT_REGISTERED or not CUSTOM_FONT or Image is None:
     return
   try:
     CUSTOM_FAMILY = ImageFont.truetype(CUSTOM_FONT, 20).getname()[0]
@@ -179,6 +180,20 @@ def register_font():
       ctypes.windll.gdi32.AddFontResourceExW(CUSTOM_FONT, 0x10, 0)  # FR_PRIVATE
     except Exception:
       pass
+  elif sys.platform.startswith("linux"):
+    try:
+      import ctypes
+      import ctypes.util
+
+      lib = ctypes.util.find_library("fontconfig") or "libfontconfig.so.1"
+      fc = ctypes.CDLL(lib)
+      fc.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+      fc.FcConfigAppFontAddFile.restype = ctypes.c_int
+      fc.FcInit()
+      fc.FcConfigAppFontAddFile(None, os.fsencode(CUSTOM_FONT))
+    except Exception:
+      pass
+  _FONT_REGISTERED = True
 
 
 def pick_tk_family(root):
@@ -196,9 +211,15 @@ def pick_tk_family(root):
       "Arial Rounded MT Bold",
       "Comfortaa",
       "Nunito",
+      "Noto Sans",
+      "DejaVu Sans",
+      "Liberation Sans",
+      "Ubuntu",
+      "Cantarell",
       "Segoe UI",
       "Verdana",
       "Arial",
+      "Sans",
   ):
     if f in fams:
       return f
@@ -213,6 +234,11 @@ _FALLBACK_FONTS = [
     "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf",
     "/System/Library/Fonts/Supplemental/Comic Sans MS Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
     "DejaVuSans-Bold.ttf",
 ]
 
