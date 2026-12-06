@@ -17,12 +17,18 @@ def main(argv=None):
       help="запустить без фоновой музыки",
   )
   parser.add_argument(
+      "--scale",
+      type=float,
+      default=None,
+      help="масштаб интерфейса (например 0.85 или 1.25)",
+  )
+  parser.add_argument(
       "--version",
       action="version",
       version=f"Lucky Calc {__version__}",
   )
   args = parser.parse_args(argv)
-  run(enable_music=not args.no_music)
+  run(enable_music=not args.no_music, scale=args.scale)
 
 
 if __name__ == "__main__":

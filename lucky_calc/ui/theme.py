@@ -143,6 +143,26 @@ LAYOUT = [
 ]
 
 BTN_W, BTN_H = 92, 70
+BASE_WIN_H = 1020
+
+
+def compute_ui_scale(screen_h, dpi=96.0, override=None):
+  if override is not None:
+    return round(max(0.6, min(2.0, float(override))), 2)
+  env = os.environ.get("LUCKY_CALC_SCALE", "").strip()
+  if env:
+    try:
+      return round(max(0.6, min(2.0, float(env))), 2)
+    except ValueError:
+      pass
+  scale = 1.0
+  if dpi and dpi > 110:
+    scale = min(1.5, dpi / 96.0)
+  if screen_h and screen_h > 0:
+    max_fit = (screen_h - 90) / BASE_WIN_H
+    if scale > max_fit:
+      scale = max(0.6, max_fit)
+  return round(scale, 2)
 
 
 def find_custom_font():

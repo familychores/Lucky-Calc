@@ -11,7 +11,7 @@ except ImportError:
   ImageTk = None
 
 from .renderer import render_button
-from .theme import BG, BTN_H, BTN_W, category
+from .theme import BG, category
 
 
 class ImgButton:
@@ -24,12 +24,19 @@ class ImgButton:
     self.sound = "exact" if action == "eq" else "basic"
     self.base_tag = "exact" if action == "eq" else "basic"
     self.base = app.base_exact if action == "eq" else app.base_basic
-    self.size = (BTN_W * self.span + 4 * (self.span - 1), BTN_H)
+    gap = app._px(4)
+    self.size = (app.btn_w * self.span + gap * (self.span - 1), app.btn_h)
     self.images = {"normal": self._render_state("normal")}
     self.widget = tk.Label(
         app.root, image=self.images["normal"], bd=0, cursor="hand2", bg=BG
     )
-    self.widget.grid(row=row, column=col, columnspan=span, padx=2, pady=1)
+    self.widget.grid(
+        row=row,
+        column=col,
+        columnspan=span,
+        padx=app._px(2),
+        pady=app._px(1),
+    )
     self.widget.bind("<ButtonPress-1>", self.on_press)
     self.widget.bind(
         "<ButtonRelease-1>",

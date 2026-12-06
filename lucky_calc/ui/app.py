@@ -27,13 +27,25 @@ from lucky_calc.konata import (
 )
 
 from .renderer import load_cropped, render_avatar, render_music_icon, render_title
-from .theme import BG, CREAM, DARK, LAYOUT, PINK, SOFT, pick_tk_family, register_font
+from .theme import (
+    BG,
+    BTN_H,
+    BTN_W,
+    CREAM,
+    DARK,
+    LAYOUT,
+    PINK,
+    SOFT,
+    compute_ui_scale,
+    pick_tk_family,
+    register_font,
+)
 from .widgets import ImgButton
 
 
 class CalculatorApp:
 
-  def __init__(self, root, enable_music=True):
+  def __init__(self, root, enable_music=True, scale=None):
     self.root = root
     root.title("Lucky Calc ☆ профмат калькулятор")
     root.configure(bg=BG)
@@ -41,6 +53,13 @@ class CalculatorApp:
 
     register_font()
     self.family = pick_tk_family(root)
+    try:
+      dpi = root.winfo_fpixels("1i")
+    except Exception:
+      dpi = 96.0
+    self.scale = compute_ui_scale(root.winfo_screenheight(), dpi, override=scale)
+    self.btn_w = self._px(BTN_W)
+    self.btn_h = self._px(BTN_H)
     self._enable_music = enable_music
     self.audio = None
     self.sounds = None
@@ -75,18 +94,30 @@ class CalculatorApp:
     self._audio_job = self.root.after_idle(self._init_audio)
     self.greet()
 
+  def _px(self, value):
+    return max(1, round(value * self.scale))
+
+  def _font(self, size, *style):
+    return (self.family, max(8, round(size * self.scale)), *style)
+
   def build_header(self):
-    avatar = ImageTk.PhotoImage(render_avatar(self.base_exact, 62))
-    title = ImageTk.PhotoImage(render_title("Lucky Calc"))
+    avatar = ImageTk.PhotoImage(render_avatar(self.base_exact, self._px(62)))
+    title = ImageTk.PhotoImage(
+        render_title("Lucky Calc", (self._px(330), self._px(76)))
+    )
     self.refs += [avatar, title]
     try:
       self.root.iconphoto(True, avatar)
     except Exception:
       pass
     head = tk.Frame(self.root, bg=BG)
-    head.grid(row=0, column=0, columnspan=6, pady=(10, 2))
+    head.grid(
+        row=0, column=0, columnspan=6, pady=(self._px(10), self._px(2))
+    )
     self._head_frame = head
-    tk.Label(head, image=avatar, bg=BG, bd=0).pack(side="left", padx=(0, 10))
+    tk.Label(head, image=avatar, bg=BG, bd=0).pack(
+        side="left", padx=(0, self._px(10))
+    )
     tk.Label(head, image=title, bg=BG, bd=0).pack(side="left")
 
   def _init_audio(self):
@@ -99,9 +130,10 @@ class CalculatorApp:
     if self.audio.has_music:
       self.audio.start_music()
       if self._head_frame is not None:
+        icon_d = self._px(46)
         self.music_imgs = {
-            True: ImageTk.PhotoImage(render_music_icon(True)),
-            False: ImageTk.PhotoImage(render_music_icon(False)),
+            True: ImageTk.PhotoImage(render_music_icon(True, icon_d)),
+            False: ImageTk.PhotoImage(render_music_icon(False, icon_d)),
         }
         self.music_btn = tk.Label(
             self._head_frame,
@@ -110,7 +142,7 @@ class CalculatorApp:
             bd=0,
             cursor="hand2",
         )
-        self.music_btn.pack(side="left", padx=(8, 0))
+        self.music_btn.pack(side="left", padx=(self._px(8), 0))
         self.music_btn.bind("<Button-1>", lambda e: self.toggle_music())
       if self.audio.music.backend == "mci":
         self._music_job = self.root.after(200, self.music_tick)
@@ -121,9 +153,16 @@ class CalculatorApp:
         bg=CREAM,
         highlightbackground=PINK,
         highlightcolor=PINK,
-        highlightthickness=4,
+        highlightthickness=max(2, self._px(4)),
     )
-    card.grid(row=1, column=0, columnspan=6, sticky="ew", padx=10, pady=(4, 8))
+    card.grid(
+        row=1,
+        column=0,
+        columnspan=6,
+        sticky="ew",
+        padx=self._px(10),
+        pady=(self._px(4), self._px(8)),
+    )
     self.history = tk.StringVar(value=" ")
     tk.Label(
         card,
@@ -131,11 +170,12 @@ class CalculatorApp:
         anchor="e",
         bg=CREAM,
         fg=SOFT,
-        font=(self.family, 12, "bold"),
-    ).pack(fill="x", padx=10, pady=(6, 0))
+        font=self._font(12, "bold"),
+    ).pack(fill="x", padx=self._px(10), pady=(self._px(6), 0))
     self.entry = tk.Entry(
         card,
-        font=(self.family, 26, "bold"),
+        font=self._font(26, "bold"),
+        width=1,
         justify="right",
         bg=CREAM,
         fg=DARK,
@@ -144,7 +184,12 @@ class CalculatorApp:
         insertbackground=PINK,
         highlightthickness=0,
     )
-    self.entry.pack(fill="x", padx=10, pady=(0, 8), ipady=4)
+    self.entry.pack(
+        fill="x",
+        padx=self._px(10),
+        pady=(0, self._px(8)),
+        ipady=self._px(4),
+    )
     self.entry.focus_set()
     self.entry.bind(
         "<Return>", lambda e: (self.press("eq", None, "exact", None), "break")[1]
@@ -201,32 +246,51 @@ class CalculatorApp:
 
   def build_konata(self):
     white = "#ffffff"
+    k_d = self._px(64)
     self.k_img = {
-        "idle": ImageTk.PhotoImage(render_avatar(self.base_exact, 64, white)),
-        "talk": ImageTk.PhotoImage(render_avatar(self.base_basic, 64, white)),
+        "idle": ImageTk.PhotoImage(render_avatar(self.base_exact, k_d, white)),
+        "talk": ImageTk.PhotoImage(render_avatar(self.base_basic, k_d, white)),
     }
     card = tk.Frame(
         self.root,
         bg=white,
         highlightbackground=DARK,
         highlightcolor=DARK,
-        highlightthickness=3,
+        highlightthickness=max(2, self._px(3)),
     )
-    card.grid(row=2, column=0, columnspan=6, sticky="ew", padx=10, pady=(0, 8))
+    card.grid(
+        row=2,
+        column=0,
+        columnspan=6,
+        sticky="ew",
+        padx=self._px(10),
+        pady=(0, self._px(8)),
+    )
     self.k_avatar = tk.Label(
         card, image=self.k_img["idle"], bg=white, bd=0, cursor="hand2"
     )
-    self.k_avatar.pack(side="left", padx=(8, 6), pady=6, anchor="n")
+    self.k_avatar.pack(
+        side="left",
+        padx=(self._px(8), self._px(6)),
+        pady=self._px(6),
+        anchor="n",
+    )
     self.k_avatar.bind("<Button-1>", lambda e: self.random_fact())
     right = tk.Frame(card, bg=white)
-    right.pack(side="left", fill="both", expand=True, padx=(0, 8), pady=4)
+    right.pack(
+        side="left",
+        fill="both",
+        expand=True,
+        padx=(0, self._px(8)),
+        pady=self._px(4),
+    )
     tk.Label(
         right,
         text="Коната",
         fg=PINK,
         bg=white,
         anchor="w",
-        font=(self.family, 11, "bold"),
+        font=self._font(11, "bold"),
     ).pack(fill="x")
     self.k_text = tk.Label(
         right,
@@ -235,9 +299,9 @@ class CalculatorApp:
         fg=DARK,
         justify="left",
         anchor="nw",
-        wraplength=430,
+        wraplength=self._px(430),
         height=4,
-        font=(self.family, 11),
+        font=self._font(11),
     )
     self.k_text.pack(fill="x")
 
@@ -373,10 +437,10 @@ class CalculatorApp:
     self.entry.insert(0, text)
 
 
-def run(enable_music: bool = True):
+def run(enable_music: bool = True, scale: float | None = None):
   if tk is None or Image is None or ImageTk is None:
     sys.exit("Нужны tkinter и pillow: pip install pillow")
   register_font()
   root = tk.Tk(className="lucky-calc")
-  CalculatorApp(root, enable_music=enable_music)
+  CalculatorApp(root, enable_music=enable_music, scale=scale)
   root.mainloop()

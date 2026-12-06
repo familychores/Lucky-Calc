@@ -15,6 +15,7 @@ from lucky_calc.paths import cache_dir, find_asset
 
 from .theme import (
     BG,
+    BTN_H,
     CATEGORIES,
     CROP_BOXES,
     DARK,
@@ -99,10 +100,13 @@ def _asset_signature():
 def _render_button_base(base, size, state="normal", cat="num"):
   tint, alpha, edge, shadow, _stroke = CATEGORIES[cat]
   W, H = size
-  depth = 5
-  r = 14
-  top = {"normal": 0, "hover": 0, "pressed": depth - 2}[state]
-  body_box = (2, 2 + top, W - 2, H - depth + top)
+  k = H / BTN_H
+  depth = max(3, round(5 * k))
+  r = max(6, round(14 * k))
+  pad = max(1, round(2 * k))
+  shift = max(1, round(2 * k))
+  top = {"normal": 0, "hover": 0, "pressed": depth - shift}[state]
+  body_box = (pad, pad + top, W - pad, H - depth + top)
   bw, bh = body_box[2] - body_box[0], body_box[3] - body_box[1]
 
   canvas = Image.new("RGBA", size, hex_rgb(BG) + (255,))
@@ -110,7 +114,7 @@ def _render_button_base(base, size, state="normal", cat="num"):
       canvas,
       rounded_layer(
           size,
-          (2, 2 + depth, W - 2, H - 1 if top == 0 else H - 1 - 2),
+          (pad, pad + depth, W - pad, H - 1 if top == 0 else H - 1 - shift),
           r,
           fill=shadow + (255,),
       ),
@@ -131,17 +135,24 @@ def _render_button_base(base, size, state="normal", cat="num"):
       body.convert("RGBA"), (body_box[0], body_box[1]), rounded_mask((bw, bh), r)
   )
 
+  gp = max(2, round(5 * k))
+  gy0 = max(1, round(3 * k))
+  gy1 = max(4, round(9 * k))
+  gr = max(1, round(3 * k))
   canvas = Image.alpha_composite(
       canvas,
       rounded_layer(
           size,
-          (body_box[0] + 5, body_box[1] + 3, body_box[2] - 5, body_box[1] + 9),
-          3,
+          (body_box[0] + gp, body_box[1] + gy0, body_box[2] - gp, body_box[1] + gy1),
+          gr,
           fill=(255, 255, 255, 70),
       ),
   )
   canvas = Image.alpha_composite(
-      canvas, rounded_layer(size, body_box, r, outline=edge + (255,), width=2)
+      canvas,
+      rounded_layer(
+          size, body_box, r, outline=edge + (255,), width=max(1, round(2 * k))
+      ),
   )
   return canvas.convert("RGB")
 
@@ -183,19 +194,24 @@ def _get_button_base(base, size, state, cat, base_tag=None):
 def render_button(base, label, size, state="normal", cat="num", base_tag=None):
   _tint, _alpha, _edge, _shadow, stroke = CATEGORIES[cat]
   W, H = size
-  depth = 5
-  top = {"normal": 0, "hover": 0, "pressed": depth - 2}[state]
-  body_box = (2, 2 + top, W - 2, H - depth + top)
+  k = H / BTN_H
+  depth = max(3, round(5 * k))
+  pad = max(1, round(2 * k))
+  shift = max(1, round(2 * k))
+  top = {"normal": 0, "hover": 0, "pressed": depth - shift}[state]
+  body_box = (pad, pad + top, W - pad, H - depth + top)
   bw, bh = body_box[2] - body_box[0], body_box[3] - body_box[1]
 
   img = _get_button_base(base, size, state, cat, base_tag=base_tag).copy()
   draw = ImageDraw.Draw(img)
-  fs = 48 if (len(label) == 1 and not label.isalnum()) else 34
+  fs = max(12, round((48 if (len(label) == 1 and not label.isalnum()) else 34) * k))
   font = get_font(fs)
-  sw = 3
-  while fs > 12:
+  sw = max(1, round(3 * k))
+  min_fs = max(8, round(12 * k))
+  margin = max(6, round(14 * k))
+  while fs > min_fs:
     bbox = draw.textbbox((0, 0), label, font=font, stroke_width=sw)
-    if bbox[2] - bbox[0] <= bw - 14:
+    if bbox[2] - bbox[0] <= bw - margin:
       break
     fs -= 2
     font = get_font(fs)
@@ -210,19 +226,20 @@ def render_button(base, label, size, state="normal", cat="num", base_tag=None):
 
 
 def render_title(text, size=(330, 76)):
-  layer = Image.new("RGBA", (size[0] * SS, size[1] * SS), (0, 0, 0, 0))
+  bw, bh = 330, 76
+  layer = Image.new("RGBA", (bw * SS, bh * SS), (0, 0, 0, 0))
   d = ImageDraw.Draw(layer)
   fs = 54 * SS
   font = get_font(fs)
   while fs > 20 * SS:
     bbox = d.textbbox((0, 0), text, font=font, stroke_width=8 * SS)
-    if bbox[2] - bbox[0] <= (size[0] - 50) * SS:
+    if bbox[2] - bbox[0] <= (bw - 50) * SS:
       break
     fs -= 2 * SS
     font = get_font(fs)
   bbox = d.textbbox((0, 0), text, font=font, stroke_width=8 * SS)
-  x = (size[0] * SS - (bbox[2] - bbox[0])) // 2 - bbox[0]
-  y = (size[1] * SS - (bbox[3] - bbox[1])) // 2 - bbox[1]
+  x = (bw * SS - (bbox[2] - bbox[0])) // 2 - bbox[0]
+  y = (bh * SS - (bbox[3] - bbox[1])) // 2 - bbox[1]
   d.text(
       (x, y),
       text,
@@ -242,9 +259,9 @@ def render_title(text, size=(330, 76)):
   d.text((x, y), text, font=font, fill=hex_rgb(PINK))
   for cx, cy, rr, col in (
       (14, 18, 9, (255, 214, 64)),
-      (size[0] - 14, 20, 7, (255, 214, 64)),
-      (size[0] - 20, size[1] - 14, 10, (255, 150, 180)),
-      (22, size[1] - 12, 6, (255, 150, 180)),
+      (bw - 14, 20, 7, (255, 214, 64)),
+      (bw - 20, bh - 14, 10, (255, 150, 180)),
+      (22, bh - 12, 6, (255, 150, 180)),
   ):
     draw_star(d, cx * SS, cy * SS, rr * SS, col, outline=hex_rgb(DARK))
   layer = layer.resize(size, Image.LANCZOS)
@@ -255,7 +272,8 @@ def render_title(text, size=(330, 76)):
 
 def render_avatar(base, d=70, bg=BG):
   n = d + 8
-  out = Image.new("RGBA", (n, n), hex_rgb(bg) + (255,))
+  bg_rgba = (0, 0, 0, 0) if bg is None else hex_rgb(bg) + (255,)
+  out = Image.new("RGBA", (n, n), bg_rgba)
   out = Image.alpha_composite(
       out,
       rounded_layer((n, n), (0, 0, n, n), n // 2, fill=hex_rgb(DARK) + (255,)),
@@ -269,7 +287,7 @@ def render_avatar(base, d=70, bg=BG):
   inner = d - 4
   face = cover(base, (inner, inner)).convert("RGBA")
   out.paste(face, (6, 6), rounded_mask((inner, inner), inner // 2))
-  return out.convert("RGB")
+  return out if bg is None else out.convert("RGB")
 
 
 def render_music_icon(on, d=46):
