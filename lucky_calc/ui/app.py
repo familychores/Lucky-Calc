@@ -46,6 +46,9 @@ class CalculatorApp:
     self.sounds = None
     self.music = None
     self._audio_job = None
+    self._music_job = None
+    self._poll_job = None
+    self._pending_ai = 0
     self._head_frame = None
     self.music_btn = None
     root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -69,7 +72,6 @@ class CalculatorApp:
     self.build_display()
     self.build_konata()
     self.build_buttons()
-    self.root.after(150, self.poll)
     self._audio_job = self.root.after_idle(self._init_audio)
     self.greet()
 
@@ -111,7 +113,7 @@ class CalculatorApp:
         self.music_btn.pack(side="left", padx=(8, 0))
         self.music_btn.bind("<Button-1>", lambda e: self.toggle_music())
       if self.audio.music.backend == "mci":
-        self.root.after(200, self.music_tick)
+        self._music_job = self.root.after(200, self.music_tick)
 
   def build_display(self):
     card = tk.Frame(
@@ -175,18 +177,24 @@ class CalculatorApp:
       self.music_btn.configure(image=self.music_imgs[on])
 
   def music_tick(self):
+    self._music_job = None
     if self.audio:
       self.audio.poll_music()
       if self.audio.music and self.audio.music.backend == "mci":
-        self.root.after(200, self.music_tick)
+        self._music_job = self.root.after(200, self.music_tick)
 
-  def on_close(self):
-    if self._audio_job is not None:
+  def _cancel_job(self, attr):
+    job = getattr(self, attr)
+    if job is not None:
       try:
-        self.root.after_cancel(self._audio_job)
+        self.root.after_cancel(job)
       except Exception:
         pass
-      self._audio_job = None
+      setattr(self, attr, None)
+
+  def on_close(self):
+    for attr in ("_audio_job", "_music_job", "_poll_job", "_type_job"):
+      self._cancel_job(attr)
     if self.audio:
       self.audio.close()
     self.root.destroy()
@@ -261,14 +269,17 @@ class CalculatorApp:
       self.k_avatar.configure(image=self.k_img["idle"])
 
   def poll(self):
+    self._poll_job = None
     try:
       while True:
         token, text = self.q.get_nowait()
+        self._pending_ai = max(0, self._pending_ai - 1)
         if token == self.token:
           self.say(text)
     except queue.Empty:
       pass
-    self.root.after(150, self.poll)
+    if self._pending_ai > 0:
+      self._poll_job = self.root.after(100, self.poll)
 
   def ask_ai(self, prompt, fallback):
     self.token += 1
@@ -287,6 +298,9 @@ class CalculatorApp:
         text = f"{fallback} [ИИ: {note}]"
       self.q.put((token, text or fallback))
 
+    self._pending_ai += 1
+    if self._poll_job is None:
+      self._poll_job = self.root.after(100, self.poll)
     threading.Thread(target=worker, daemon=True).start()
 
   def comment(self, expr, result):
