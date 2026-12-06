@@ -16,9 +16,19 @@ def resource_path(relative_path: str) -> str:
   return os.path.join(BASE_DIR, relative_path)
 
 
-def asset_search_dirs() -> tuple[str, str]:
+def asset_search_dirs() -> tuple[str, ...]:
   """Возвращает кортеж директорий поиска ассетов по приоритету."""
-  return (os.path.join(BASE_DIR, "assets"), BASE_DIR)
+  dirs = []
+  env_dir = os.environ.get("LUCKY_CALC_ASSETS_DIR", "").strip()
+  if env_dir:
+    dirs.append(env_dir)
+  dirs.extend((os.path.join(BASE_DIR, "assets"), BASE_DIR))
+  if sys.platform.startswith("linux"):
+    dirs.extend((
+        "/usr/share/lucky-calc/assets",
+        "/usr/local/share/lucky-calc/assets",
+    ))
+  return tuple(dirs)
 
 
 def find_asset(name: str) -> str | None:
