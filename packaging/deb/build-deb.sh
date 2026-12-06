@@ -41,7 +41,7 @@ Version: ${VERSION}
 Section: math
 Priority: optional
 Architecture: all
-Maintainer: dezaetterg <dezaetterg@users.noreply.github.com>
+Maintainer: dezaetterg <315249099+dezaetterg@users.noreply.github.com>
 Depends: python3 (>= 3.10), python3-tk, python3-pil, python3-pil.imagetk, fontconfig
 Recommends: python3-pygame, python3-sympy
 Description: Lucky Calc scientific calculator with Konata
